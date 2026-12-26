@@ -20,6 +20,7 @@ def build_report_document(
     return {
         "report_id": report_id,
         "farmer_id": farmer_id,
+        "user_id": farmer_id,
         "report_type": report_type,
         "crop_type": crop_type,
         "date_range": date_range,

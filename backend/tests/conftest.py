@@ -7,7 +7,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.config.database import get_database
+from app.config.settings import get_settings
 from app.main import app
+from app.utils.auth import get_current_user_id, get_optional_user_id
 
 
 def _normalize_dt(value: Any) -> Any:
@@ -85,13 +87,21 @@ class FakeCollection:
     def insert_one(self, doc: Dict[str, Any]) -> None:
         self.docs.append(copy.deepcopy(doc))
 
-    def find_one(self, query: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    def find_one(
+        self,
+        query: Dict[str, Any],
+        projection: Optional[Dict[str, Any]] = None,
+    ) -> Optional[Dict[str, Any]]:
         for doc in self.docs:
             if _matches_query(doc, query):
                 return copy.deepcopy(doc)
         return None
 
-    def find(self, query: Dict[str, Any]) -> FakeCursor:
+    def find(
+        self,
+        query: Dict[str, Any],
+        projection: Optional[Dict[str, Any]] = None,
+    ) -> FakeCursor:
         matched = [d for d in self.docs if _matches_query(d, query)]
         return FakeCursor(matched)
 
@@ -141,6 +151,18 @@ def fake_db() -> FakeDatabase:
 
 @pytest.fixture
 def client(fake_db: FakeDatabase):
+    default_id = get_settings().default_farmer_id
+    app.dependency_overrides[get_database] = lambda: fake_db
+    app.dependency_overrides[get_current_user_id] = lambda: default_id
+    app.dependency_overrides[get_optional_user_id] = lambda: default_id
+    with TestClient(app) as test_client:
+        yield test_client
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def auth_client(fake_db: FakeDatabase):
+    """TestClient with real JWT authentication enforced (no auth dependency overrides)."""
     app.dependency_overrides[get_database] = lambda: fake_db
     with TestClient(app) as test_client:
         yield test_client

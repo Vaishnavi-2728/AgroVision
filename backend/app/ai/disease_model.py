@@ -56,6 +56,13 @@ SAROX_TO_AGROVISION_PART: Dict[str, str] = {
     "whole_plant": "Other",
 }
 
+AGROVISION_TO_SAROX_ORGANS: Dict[str, set[str]] = {
+    "Leaf": {"leaf"},
+    "Stem": {"stem"},
+    "Fruit": {"fruit"},
+    "Other": {"flower", "root", "whole_plant"},
+}
+
 
 class DiseaseKnowledgeCatalog:
     """Loads verified agricultural reference info from data/knowledge_base/disease_catalog.json."""
@@ -250,7 +257,11 @@ class SaroxDiseaseDetector:
         model_id = settings.disease_model_id
 
         try:
-            raw = self._inference_mod.predict_image(image, self._model)
+            pil_img = self._inference_mod.load_image(image)
+            batch = self._inference_mod.preprocess_image(pil_img, self._model)
+            logits = self._inference_mod.predict(self._model, batch)[0]
+            probs = self._inference_mod._softmax(logits, self._model.temperature)
+            energy = float(self._inference_mod._energy(logits, self._model.temperature))
         except Exception as exc:
             if type(exc).__name__ == "InvalidImageError":
                 raise ValueError(str(exc)) from exc
@@ -259,101 +270,121 @@ class SaroxDiseaseDetector:
                 model_id=model_id,
             ) from exc
 
-        status_flag = str(raw.get("status", "uncertain")).lower()
-        confidence = float(raw.get("confidence", 0.0))
-        top_preds = self._map_top_predictions(raw.get("top_predictions", []))
-        possible_conds = self._map_top_predictions(raw.get("possible_conditions_95", []))
+        classes = getattr(self._model, "classes", [])
+        expected_sarox_crop = AGROVISION_TO_SAROX_CROP.get(crop, crop.lower())
+        allowed_organs = AGROVISION_TO_SAROX_ORGANS.get(plant_part, {"leaf"})
 
-        if status_flag == "unknown":
+        # Filter to ONLY classes matching the user's selected crop and plant part
+        matching_indices = [
+            idx
+            for idx, c in enumerate(classes)
+            if str(c.get("crop", "")).lower() == expected_sarox_crop
+            and str(c.get("organ", "")).lower() in allowed_organs
+            and c.get("trained", True)
+        ]
+
+        if not matching_indices:
+            available_organs = sorted(
+                {
+                    SAROX_TO_AGROVISION_PART.get(str(c.get("organ", "")).lower(), "Other")
+                    for c in classes
+                    if str(c.get("crop", "")).lower() == expected_sarox_crop
+                }
+            )
+            organ_hint = (
+                f"Supported plant parts for {crop} in {model_id}: {', '.join(available_organs)}."
+                if available_organs
+                else f"No trained classes exist for {crop} in {model_id}."
+            )
             return {
                 "model_used": model_id,
                 "raw_label": None,
                 "detected_crop": crop,
                 "detected_part": plant_part,
-                "detected_disease": "Unknown / Not a Plant",
-                "disease_status": "Unknown",
+                "detected_disease": "No Matching Disease Found",
+                "disease_status": "No Matching Class",
                 "severity": "Unknown",
-                "confidence_score": round(confidence, 4),
-                "visible_symptoms": "No recognizable plant tissue was detected in this image.",
-                "possible_causes": str(
-                    raw.get(
-                        "message",
-                        "This photo does not look like any plant part the model was trained on.",
-                    )
-                ),
-                "preventive_measures": (
-                    "Capture a focused, well-lit close-up photo of the crop leaf, stem, or fruit."
-                ),
-                "recommended_actions": (
-                    "Upload a valid plant photograph and try again. Do not apply treatments based "
-                    "on an unrecognized image."
-                ),
-                "uncertain": True,
-                "top_predictions": top_preds,
-                "possible_conditions": possible_conds,
-                "prediction_note": (
-                    "Sarox AgriDetector unknown-image gate rejected this photo "
-                    f"(energy={raw.get('energy')})."
-                ),
-            }
-
-        if status_flag == "uncertain" or confidence < settings.disease_confidence_threshold:
-            return {
-                "model_used": model_id,
-                "raw_label": raw.get("predicted_class"),
-                "detected_crop": crop,
-                "detected_part": plant_part,
-                "detected_disease": "Unknown / Uncertain",
-                "disease_status": "Uncertain",
-                "severity": "Unknown",
-                "confidence_score": round(confidence, 4),
+                "confidence_score": 0.0,
                 "visible_symptoms": (
-                    "Model confidence is below the diagnostic certainty threshold; symptoms could "
-                    "not be reliably confirmed."
+                    f"The model could not identify a matching disease because {model_id} has no "
+                    f"trained {plant_part} classes for {crop}."
                 ),
-                "possible_causes": str(
-                    raw.get(
-                        "message",
-                        f"Sarox AgriDetector calibrated confidence ({confidence:.0%}) is below "
-                        f"the threshold ({settings.disease_confidence_threshold:.0%}).",
-                    )
-                ),
+                "possible_causes": organ_hint,
                 "preventive_measures": (
-                    "Retake the photograph in natural daylight with the affected plant part filling "
-                    "the frame and minimal background clutter."
+                    f"Select one of the supported plant parts ({', '.join(available_organs)}) "
+                    "or upload a corresponding plant image."
+                    if available_organs
+                    else "Try another supported crop."
                 ),
                 "recommended_actions": (
-                    "Review top candidate conditions below and consult a local agronomist before "
-                    "applying pesticides or fungicides."
+                    "No prediction was forced from another crop or plant part. "
+                    "Adjust the Plant Part selection or consult an agronomist."
                 ),
                 "uncertain": True,
-                "top_predictions": top_preds,
-                "possible_conditions": possible_conds,
-                "prediction_note": (
-                    "Calibrated confidence is uncertain. Confidence scores are probabilistic "
-                    "and do not prove diagnostic accuracy."
+                "confidence_warning": (
+                    f"No trained {plant_part} classes exist for {crop}. {organ_hint}"
                 ),
+                "top_predictions": [],
+                "possible_conditions": [],
+                "prediction_note": f"Filtered by crop='{crop}' and part='{plant_part}': {organ_hint}",
             }
 
-        # Success branch: extract Sarox prediction fields
-        predicted_class = str(raw.get("predicted_class") or "")
-        sarox_crop = str(raw.get("crop") or "").lower()
-        sarox_organ = str(raw.get("organ") or "").lower()
-        condition_raw = str(raw.get("condition") or "")
-        is_healthy = bool(raw.get("is_healthy", False))
-        low_trust_reason = raw.get("low_trust_reason")
+        # Sort matching indices by original calibrated probability (never re-normalized/inflated)
+        matching_sorted = sorted(matching_indices, key=lambda i: float(probs[i]), reverse=True)
+        best_idx = matching_sorted[0]
+        class_info = classes[best_idx]
+        confidence = float(probs[best_idx])
 
-        detected_crop = SAROX_TO_AGROVISION_CROP.get(
-            sarox_crop, sarox_crop.replace("_", " ").title() or crop
+        top_preds = [
+            {
+                "label": str(classes[i]["id"]),
+                "display_name": classes[i].get("display_name"),
+                "confidence_score": round(float(probs[i]), 4),
+            }
+            for i in matching_sorted[:3]
+        ]
+        possible_conds = [
+            {
+                "label": str(classes[i]["id"]),
+                "display_name": classes[i].get("display_name"),
+                "confidence_score": round(float(probs[i]), 4),
+            }
+            for i in matching_sorted
+            if float(probs[i]) >= self._model.conformal_threshold
+        ][:10]
+
+        global_best_idx = max(range(len(classes)), key=lambda i: float(probs[i]))
+        global_best = classes[global_best_idx]
+        global_mismatch = (
+            str(global_best.get("crop", "")).lower() != expected_sarox_crop
+            or str(global_best.get("organ", "")).lower() not in allowed_organs
         )
+
+        predicted_class = str(class_info["id"])
+        sarox_organ = str(class_info.get("organ", "")).lower()
+        condition_raw = str(class_info.get("condition", ""))
+        is_healthy = bool(class_info.get("is_healthy", False))
+        low_trust_reason = class_info.get("low_trust_reason")
+
+        detected_crop = crop
         detected_part = SAROX_TO_AGROVISION_PART.get(sarox_organ, plant_part)
         condition_display = (
             "Healthy"
             if is_healthy
-            else condition_raw.replace("_", " ").strip().title()
+            else (
+                class_info.get("condition_display")
+                or condition_raw.replace("_", " ").strip().title()
+                or predicted_class
+            )
         )
 
-        # Look up verified agronomic reference in disease_catalog.json
+        is_low_confidence = (
+            energy > self._model.energy_threshold
+            or confidence < self._model.abstain_threshold
+            or confidence < settings.disease_confidence_threshold
+            or global_mismatch
+        )
+
         kb_entry = self.catalog.lookup(
             crop=detected_crop,
             raw_class_id=predicted_class,
@@ -361,23 +392,35 @@ class SaroxDiseaseDetector:
         )
 
         notes: List[str] = [
-            f"Predicted by {model_id} (class '{predicted_class}', {raw.get('inference_ms', '?')} ms)."
+            f"Filtered {model_id} predictions to {detected_crop} ({detected_part}); "
+            f"top match '{predicted_class}' ({confidence:.1%})."
         ]
-        expected_sarox_crop = AGROVISION_TO_SAROX_CROP.get(crop, crop.lower())
-        if sarox_crop and sarox_crop != expected_sarox_crop:
+        if global_mismatch:
             notes.append(
-                f"Note: Selected crop was '{crop}', but Sarox AgriDetector identified '{detected_crop}'."
+                f"Unconstrained top score was '{global_best.get('display_name')}' "
+                f"({float(probs[global_best_idx]):.1%}), which did not match {crop} ({plant_part}) and was excluded."
+            )
+        if is_low_confidence:
+            notes.append(
+                f"Low confidence ({confidence:.1%}) – Please upload a clearer {crop} {plant_part.lower()} "
+                "image for better results. Visual verification is recommended."
             )
         if low_trust_reason:
             notes.append(f"Model trust notice: {low_trust_reason}")
         if kb_entry:
-            notes.append(
-                "Symptoms and care guidance come from AgroVision's verified knowledge base."
-            )
-        else:
-            notes.append(
-                "No curated catalog entry matched this specific class; verify care steps with an agronomist."
-            )
+            notes.append("Symptoms and care guidance come from AgroVision's verified knowledge base.")
+
+        disease_status = (
+            "Low Confidence"
+            if is_low_confidence
+            else ("Healthy" if is_healthy else "Diseased")
+        )
+        confidence_warning = (
+            "Low confidence – Please upload a clearer image matching the selected crop and plant part. "
+            "Visual verification is recommended."
+            if is_low_confidence
+            else ""
+        )
 
         if kb_entry:
             return {
@@ -386,14 +429,15 @@ class SaroxDiseaseDetector:
                 "detected_crop": detected_crop,
                 "detected_part": detected_part,
                 "detected_disease": kb_entry.get("disease_name", condition_display),
-                "disease_status": "Healthy" if is_healthy else "Diseased",
+                "disease_status": disease_status,
                 "severity": kb_entry.get("severity", "Low" if is_healthy else "Moderate"),
                 "confidence_score": round(confidence, 4),
                 "visible_symptoms": kb_entry["visible_symptoms"],
                 "possible_causes": kb_entry["possible_causes"],
                 "preventive_measures": kb_entry["preventive_measures"],
                 "recommended_actions": kb_entry["recommended_actions"],
-                "uncertain": False,
+                "uncertain": is_low_confidence,
+                "confidence_warning": confidence_warning,
                 "top_predictions": top_preds,
                 "possible_conditions": possible_conds,
                 "prediction_note": " ".join(notes),
@@ -405,12 +449,12 @@ class SaroxDiseaseDetector:
             "detected_crop": detected_crop,
             "detected_part": detected_part,
             "detected_disease": condition_display,
-            "disease_status": "Healthy" if is_healthy else "Diseased",
-            "severity": "Low" if is_healthy else "Unknown",
+            "disease_status": disease_status,
+            "severity": "Low" if is_healthy else "Moderate",
             "confidence_score": round(confidence, 4),
             "visible_symptoms": (
                 f"Sarox AgriDetector classified this {detected_part.lower()} as "
-                f"{raw.get('display_name', condition_display)}."
+                f"{class_info.get('display_name', condition_display)}."
             ),
             "possible_causes": (
                 "No detailed cause entry is recorded in disease_catalog.json for this specific "
@@ -420,10 +464,11 @@ class SaroxDiseaseDetector:
                 "Follow standard field hygiene, balanced nutrition, and regular scouting."
             ),
             "recommended_actions": (
-                "No treatment is fabricated without a verified reference. Consult your local "
-                "agricultural extension officer or ask the AI Assistant for general guidance."
+                "Verify this prediction visually and consult your local agricultural extension "
+                "officer before applying treatment."
             ),
-            "uncertain": False,
+            "uncertain": is_low_confidence,
+            "confidence_warning": confidence_warning,
             "top_predictions": top_preds,
             "possible_conditions": possible_conds,
             "prediction_note": " ".join(notes),

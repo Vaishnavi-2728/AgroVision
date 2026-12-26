@@ -15,15 +15,20 @@ import { ASSETS } from '../data/seedData';
 import { FarmerSettings } from '../types';
 import { CropImage } from '../components/CropImage';
 import {
-  fetchUserPreferencesFromBackend,
-  saveUserPreferencesToBackend,
+  clearAccessToken,
+  loginWithBackend,
+  registerWithBackend,
 } from '../services/api';
 
 interface LoginPageProps {
   initialMode?: 'signin' | 'signup';
   settings: FarmerSettings;
   onBackHome: () => void;
-  onAuthenticated: (updates: Partial<FarmerSettings>, welcomeName: string) => void;
+  onAuthenticated: (
+    updates: Partial<FarmerSettings>,
+    welcomeName: string,
+    isDemo?: boolean
+  ) => void;
   onNotify: (msg: string, tone: 'success' | 'error') => void;
 }
 
@@ -45,12 +50,13 @@ export function LoginPage({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim()) {
-      onNotify('Please enter your email address or phone number.', 'error');
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !trimmedEmail.includes('@')) {
+      onNotify('Please enter a valid email address.', 'error');
       return;
     }
-    if (password.trim().length < 4) {
-      onNotify('Password must be at least 4 characters.', 'error');
+    if (password.trim().length < 6) {
+      onNotify('Password must be at least 6 characters.', 'error');
       return;
     }
     if (mode === 'signup' && !fullName.trim()) {
@@ -61,28 +67,32 @@ export function LoginPage({
     setSubmitting(true);
     void (async () => {
       try {
-        if (mode === 'signup') {
-          const resolvedName = fullName.trim();
-          const updates: Partial<FarmerSettings> = {
-            fullName: resolvedName,
-            email: email.includes('@') ? email.trim() : settings.email,
-            phone: !email.includes('@') ? email.trim() : settings.phone,
-            location: location.trim() || settings.location,
-          };
-          await saveUserPreferencesToBackend({ ...settings, ...updates }).catch(() => {});
-          onAuthenticated(updates, resolvedName);
-        } else {
-          const backendProfile = await fetchUserPreferencesFromBackend().catch(() => null);
-          const resolvedName = backendProfile?.fullName || settings.fullName || 'Ramesh Rao';
-          onAuthenticated(
-            {
-              ...(backendProfile || {}),
-              email: email.includes('@') ? email.trim() : (backendProfile?.email || settings.email),
-              phone: !email.includes('@') ? email.trim() : (backendProfile?.phone || settings.phone),
-            },
-            resolvedName
-          );
-        }
+        const res =
+          mode === 'signup'
+            ? await registerWithBackend({
+                full_name: fullName.trim(),
+                email: trimmedEmail,
+                password,
+                farm_location: location.trim(),
+              })
+            : await loginWithBackend({
+                email: trimmedEmail,
+                password,
+              });
+
+        const updates: Partial<FarmerSettings> = {
+          fullName: res.user.full_name,
+          email: res.user.email,
+          phone: res.user.phone_number || '',
+          location: res.user.farm_location || '',
+          farmSize: res.user.farm_size || '',
+        };
+        onAuthenticated(updates, res.user.full_name, false);
+      } catch (err) {
+        onNotify(
+          err instanceof Error ? err.message : 'Authentication failed. Please try again.',
+          'error'
+        );
       } finally {
         setSubmitting(false);
       }
@@ -90,7 +100,8 @@ export function LoginPage({
   };
 
   const handleQuickDemo = () => {
-    onAuthenticated({}, settings.fullName || 'Ramesh Rao');
+    clearAccessToken();
+    onAuthenticated({}, 'Demo Farmer', true);
   };
 
   return (

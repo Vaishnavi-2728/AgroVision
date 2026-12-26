@@ -56,9 +56,8 @@ export const CROP_TYPES = [
 export const PLANT_PARTS = ['Leaf', 'Stem', 'Fruit', 'Root', 'Panicle'];
 
 export const AI_MODELS = [
-  { id: 'Sanox - AgriDetect', desc: 'Fast field triage across 38 crop pathogens' },
-  { id: 'AgroVision DeepScan', desc: 'High-sensitivity lesion & early blight analysis' },
-  { id: 'FloraGuard Multimodal', desc: 'Combined nutrient stress & disease differentiation' },
+  { id: 'Sarox - AgriDetect', desc: 'Fast ONNX field triage across 133 plant conditions (26 crops)' },
+  { id: 'Hybrid Model (ConvNeXt + EfficientNetV2)', desc: 'Two-branch U2-Net segmented ensemble across 38 PlantVillage classes' },
 ];
 
 export const LANGUAGE_LABELS: Record<SupportedLanguage, string> = {

@@ -18,6 +18,7 @@ def build_user_document(
     """Construct a MongoDB document for the `users` collection."""
     doc: Dict[str, Any] = {
         "farmer_id": farmer_id,
+        "user_id": farmer_id,
         "full_name": full_name.strip(),
         "phone_number": phone_number.strip(),
         "farm_location": farm_location.strip(),

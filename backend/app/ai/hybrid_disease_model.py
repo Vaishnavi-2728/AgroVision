@@ -138,9 +138,66 @@ class HybridDiseaseModel:
     # 7. Run prediction
     # --------------------------------------------------
 
-    def predict(self, image: Image.Image):
+    def predict(
+        self,
+        image: Image.Image,
+        crop: str | None = None,
+        plant_part: str = "Leaf",
+    ):
 
         self.load()
+
+        # Hybrid model is trained exclusively on Leaf images across 14 PlantVillage crops
+        norm_part = (plant_part or "Leaf").strip().title()
+        if norm_part != "Leaf":
+            return {
+                "crop": (crop or "Unknown").strip().title(),
+                "disease": "No Matching Disease Found",
+                "raw_label": None,
+                "confidence": 0.0,
+                "uncertain": True,
+                "no_matching_class": True,
+                "confidence_warning": (
+                    f"Hybrid Disease Model only supports Leaf images, not '{norm_part}'."
+                ),
+                "top_predictions": [],
+                "model_used": "Crop Disease Hybrid (ConvNeXt-Tiny + EfficientNetV2-S)",
+                "prediction_note": (
+                    f"No prediction returned because Hybrid model only has Leaf classes (selected: {norm_part})."
+                ),
+            }
+
+        # Filter candidate class indices when a crop is specified
+        candidate_indices = list(range(self.num_classes))
+        norm_crop = (crop or "").strip()
+        if norm_crop:
+            crop_lower = norm_crop.lower()
+            candidate_indices = [
+                idx
+                for idx, raw_lbl in enumerate(self.classes)
+                if self._format_class_label(raw_lbl)[0].lower() == crop_lower
+            ]
+            if not candidate_indices:
+                supported_crops = sorted(
+                    {self._format_class_label(lbl)[0] for lbl in self.classes}
+                )
+                return {
+                    "crop": norm_crop,
+                    "disease": "No Matching Disease Found",
+                    "raw_label": None,
+                    "confidence": 0.0,
+                    "uncertain": True,
+                    "no_matching_class": True,
+                    "confidence_warning": (
+                        f"Hybrid Disease Model does not have trained classes for '{norm_crop}'. "
+                        f"Supported crops: {', '.join(supported_crops)}."
+                    ),
+                    "top_predictions": [],
+                    "model_used": "Crop Disease Hybrid (ConvNeXt-Tiny + EfficientNetV2-S)",
+                    "prediction_note": (
+                        f"No matching classes for '{norm_crop}' in Hybrid 38-class model."
+                    ),
+                }
 
         image = image.convert("RGB")
         rgb = np.asarray(image)
@@ -173,42 +230,30 @@ class HybridDiseaseModel:
                 probabilities_a + probabilities_b
             ) / 2
 
-        # Get top predictions
-        top_count = min(5, self.num_classes)
+        probs_list = final_probabilities[0].tolist()
+        global_best_idx = max(range(self.num_classes), key=lambda i: probs_list[i])
 
-        top_values, top_indices = torch.topk(
-            final_probabilities[0],
-            k=top_count
+        # Rank ONLY candidate indices using their original softmax probabilities
+        sorted_candidates = sorted(
+            candidate_indices, key=lambda i: probs_list[i], reverse=True
         )
-
-        best_index = top_indices[0].item()
-        confidence = top_values[0].item()
+        best_index = sorted_candidates[0]
+        confidence = float(probs_list[best_index])
 
         raw_label = self.classes[best_index]
-        crop, disease = raw_label.split("___", 1)
+        crop_name, disease_name = self._format_class_label(raw_label)
 
-        crop_name = crop.replace("_", " ").replace(",", "").strip()
-        disease_name = disease.replace("_", " ").strip()
-
-        uncertain = confidence < self.min_confidence
+        global_mismatch = bool(norm_crop) and (global_best_idx not in candidate_indices)
+        low_confidence = confidence < self.min_confidence or global_mismatch
 
         top_predictions = []
-
-        for value, index in zip(top_values, top_indices):
-
-            label = self.classes[index.item()]
-            predicted_crop, predicted_disease = label.split("___", 1)
-
-            display_name = (
-                predicted_crop.replace("_", " ").replace(",", "").strip()
-                + " - "
-                + predicted_disease.replace("_", " ").strip()
-            )
-
+        for idx in sorted_candidates[:3]:
+            label = self.classes[idx]
+            predicted_crop, predicted_disease = self._format_class_label(label)
             top_predictions.append({
                 "label": label,
-                "display_name": display_name,
-                "confidence_score": round(value.item(), 4)
+                "display_name": f"{predicted_crop} - {predicted_disease}",
+                "confidence_score": round(float(probs_list[idx]), 4)
             })
 
         return {
@@ -216,17 +261,43 @@ class HybridDiseaseModel:
             "disease": disease_name,
             "raw_label": raw_label,
             "confidence": round(confidence, 4),
-            "uncertain": uncertain,
+            "uncertain": low_confidence,
+            "no_matching_class": False,
+            "confidence_warning": (
+                "Low confidence – Please upload a clearer image matching the selected crop and plant part. "
+                "Visual verification is recommended before taking treatment action."
+                if low_confidence
+                else ""
+            ),
             "top_predictions": top_predictions,
             "model_used": "Crop Disease Hybrid (ConvNeXt-Tiny + EfficientNetV2-S)",
             "prediction_note": (
-                f"Confidence is below the configured "
-                f"{self.min_confidence * 100:.0f}% threshold. "
-                "This result is uncertain and is not a confirmed diagnosis."
-                if uncertain
-                else "AI prediction only. Verify the result before treatment."
+                f"Low confidence ({confidence * 100:.1f}%) – Filtered to {crop_name} ({norm_part}). "
+                "Please upload a clearer image for better results."
+                if low_confidence
+                else "AI prediction only. Verify the result visually before treatment."
             )
         }
+
+    @staticmethod
+    def _format_class_label(raw_label: str) -> tuple[str, str]:
+        crop_part, disease_part = raw_label.split("___", 1)
+        crop_map = {
+            "Corn_(maize)": "Maize",
+            "Pepper,_bell": "Bell Pepper",
+            "Cherry_(including_sour)": "Cherry",
+        }
+        crop_name = crop_map.get(
+            crop_part, crop_part.replace("_", " ").replace(",", "").strip()
+        )
+        disease_clean = disease_part.replace("_", " ").strip()
+        if disease_clean.lower() == "healthy":
+            disease_name = "Healthy"
+        elif disease_clean.lower().startswith("tomato "):
+            disease_name = disease_clean[7:].strip().title()
+        else:
+            disease_name = " ".join(w.capitalize() if w.islower() else w for w in disease_clean.split())
+        return crop_name, disease_name
 
     # --------------------------------------------------
     # 8. Model status

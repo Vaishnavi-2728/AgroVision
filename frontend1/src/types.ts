@@ -2,16 +2,23 @@ export type PageId =
   | 'dashboard'
   | 'detection'
   | 'monitoring'
+  | 'calendar'
   | 'assistant'
   | 'weather'
   | 'reports'
   | 'history'
   | 'settings';
 
-export type DiagnosisStatus = 'Healthy' | 'Diseased' | 'Uncertain';
+export type DiagnosisStatus = 'Healthy' | 'Diseased' | 'Low Confidence' | 'No Matching Class' | 'Uncertain';
 export type SeverityLevel = 'None' | 'Low' | 'Moderate' | 'High' | 'Critical';
 
 export type SupportedLanguage = 'English' | 'Telugu' | 'Hindi' | 'Tamil' | 'Kannada';
+
+export interface TopPredictionItem {
+  label: string;
+  display_name?: string | null;
+  confidence_score: number;
+}
 
 export interface AnalysisRecord {
   id: string;
@@ -32,6 +39,9 @@ export interface AnalysisRecord {
   organicTreatments: string[];
   chemicalTreatments: string[];
   prevention: string[];
+  uncertain?: boolean;
+  confidenceWarning?: string;
+  topPredictions?: TopPredictionItem[];
 }
 
 export interface ChatMessage {
@@ -186,4 +196,109 @@ export interface CompareRecordsResponse {
   severity_comparison: string;
   diagnosis_comparison: string;
   explanation: string;
+}
+
+export type CalendarEventStatus = 'upcoming' | 'due_today' | 'overdue' | 'completed';
+
+export interface CalendarEvent {
+  event_id: string;
+  crop_id: string;
+  user_id: string;
+  crop_name: string;
+  crop_type: string;
+  variety: string;
+  season: string;
+  field_location: string;
+  activity_name: string;
+  description: string;
+  why_important: string;
+  growth_stage: string;
+  stage_order: number;
+  scheduled_start_date: string;
+  scheduled_end_date: string;
+  status: CalendarEventStatus;
+  instructions: string;
+  precautions: string;
+  source: string;
+  is_estimated: boolean;
+  is_ai_suggested: boolean;
+  completed_at?: string | null;
+  farmer_notes: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CropCalendarCard {
+  crop_id: string;
+  crop_name: string;
+  crop_type: string;
+  variety: string;
+  planting_date: string;
+  field_name: string;
+  field_location: string;
+  thumbnail_url?: string | null;
+  season: string;
+  current_growth_stage: string;
+  progress_pct: number;
+  completed_events: number;
+  total_events: number;
+  due_today_count: number;
+  overdue_count: number;
+  upcoming_count: number;
+  has_calendar: boolean;
+  calendar_status: string;
+  next_activity?: CalendarEvent | null;
+}
+
+export interface CalendarReminderItem {
+  event_id: string;
+  crop_id: string;
+  crop_name: string;
+  activity_name: string;
+  growth_stage: string;
+  scheduled_start_date: string;
+  scheduled_end_date: string;
+  status: CalendarEventStatus;
+  urgency: string;
+  priority: 'High' | 'Medium' | 'Normal';
+}
+
+export interface CalendarDashboardResponse {
+  total_active_calendars: number;
+  due_today_count: number;
+  upcoming_count: number;
+  overdue_count: number;
+  completed_count: number;
+  crops: CropCalendarCard[];
+  reminders: CalendarReminderItem[];
+}
+
+export interface CalendarWeatherAdvisoryItem {
+  severity: 'info' | 'warning' | 'alert';
+  title: string;
+  message: string;
+  forecast_date: string;
+  weather_summary: string;
+  related_activity?: string | null;
+  suggested_dates?: string[];
+}
+
+export interface CropCalendarDetailResponse {
+  crop: CropCalendarCard;
+  events: CalendarEvent[];
+  weather_available: boolean;
+  weather_note: string;
+  weather_location: string;
+  weather_advisories: CalendarWeatherAdvisoryItem[];
+  weather_snapshot?: Record<string, any> | null;
+}
+
+export interface CalendarAskResponse {
+  answer: string;
+  crop_id: string;
+  crop_name: string;
+  current_growth_stage: string;
+  is_ai_generated: boolean;
+  disclaimer: string;
+  references: string[];
 }

@@ -27,8 +27,12 @@ class Settings(BaseSettings):
     database_name: str = "agrovision_db"
     mongodb_server_selection_timeout_ms: int = 3000
 
-    # Default single-farmer identifier
+    # Default single-farmer identifier (legacy fallback only; authenticated routes require JWT)
     default_farmer_id: str = "farmer-default-001"
+
+    # JWT Authentication
+    jwt_secret_key: str = ""
+    jwt_expire_minutes: int = 1440
 
     # Plant Disease Detection (Sarox AgriDetector via Hugging Face Hub + ONNX Runtime)
     disease_model_id: str = "sarang-sketch/sarox-agriDetect"

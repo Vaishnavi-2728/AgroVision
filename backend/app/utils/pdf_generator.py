@@ -508,3 +508,162 @@ def generate_crop_monitoring_pdf(
     )
     doc.build(story)
     return output_path
+
+
+def generate_calendar_report_pdf(
+    *,
+    report_id: str,
+    farmer: Dict[str, Any],
+    crop: Dict[str, Any],
+    events: List[Dict[str, Any]],
+    weather_advisories: Optional[List[Dict[str, Any]]] = None,
+) -> Path:
+    """Generate a ReportLab PDF schedule for a registered crop's Crop Calendar."""
+    settings = get_settings()
+    settings.ensure_directories()
+    output_path = (settings.report_path / f"{report_id}.pdf").resolve()
+
+    doc = SimpleDocTemplate(
+        str(output_path),
+        pagesize=A4,
+        leftMargin=14 * mm,
+        rightMargin=14 * mm,
+        topMargin=14 * mm,
+        bottomMargin=14 * mm,
+        title=f"AgroVision Crop Calendar - {crop.get('crop_name', '')}",
+        author="AgroVision AI",
+    )
+
+    styles = getSampleStyleSheet()
+    title_style = ParagraphStyle(
+        "CalTitle",
+        parent=styles["Heading1"],
+        fontSize=19,
+        textColor=EMERALD_DARK,
+        spaceAfter=2,
+    )
+    subtitle_style = ParagraphStyle(
+        "CalSub",
+        parent=styles["Normal"],
+        fontSize=9.5,
+        textColor=SLATE_600,
+        spaceAfter=10,
+    )
+    section_style = ParagraphStyle(
+        "CalSec",
+        parent=styles["Heading2"],
+        fontSize=11.5,
+        textColor=SLATE_800,
+        spaceBefore=10,
+        spaceAfter=5,
+    )
+    body_style = ParagraphStyle(
+        "CalBody",
+        parent=styles["Normal"],
+        fontSize=8.5,
+        textColor=SLATE_800,
+        leading=12,
+    )
+    small_style = ParagraphStyle(
+        "CalSmall",
+        parent=styles["Normal"],
+        fontSize=8,
+        textColor=SLATE_600,
+        leading=11,
+    )
+
+    story: List[Any] = [
+        Paragraph("AgroVision AI — Personalized Crop Calendar Report", title_style),
+        Paragraph(
+            f"Report ID: {_safe_text(report_id)} &nbsp;|&nbsp; Generated: "
+            f"{datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}",
+            subtitle_style,
+        ),
+    ]
+
+    meta_rows = [
+        ["Farmer", _safe_text(farmer.get("full_name") or "Farmer"), "Crop Name", _safe_text(crop.get("crop_name"))],
+        ["Crop Type", _safe_text(crop.get("crop_type")), "Variety", _safe_text(crop.get("variety") or "Standard")],
+        ["Planting Date", _safe_text(crop.get("planting_date")), "Season", _safe_text(crop.get("season") or "—")],
+        ["Farm Location", _safe_text(crop.get("field_location") or farmer.get("farm_location")), "Current Stage", _safe_text(crop.get("current_growth_stage"))],
+    ]
+    meta_table = Table(meta_rows, colWidths=[28 * mm, 62 * mm, 28 * mm, 64 * mm])
+    meta_table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (0, -1), EMERALD_LIGHT),
+                ("BACKGROUND", (2, 0), (2, -1), EMERALD_LIGHT),
+                ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
+                ("FONTNAME", (2, 0), (2, -1), "Helvetica-Bold"),
+                ("FONTSIZE", (0, 0), (-1, -1), 8.5),
+                ("GRID", (0, 0), (-1, -1), 0.5, SLATE_200),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ]
+        )
+    )
+    story.extend([meta_table, Spacer(1, 8)])
+
+    if weather_advisories:
+        story.append(Paragraph("Current Weather-Based Advisories", section_style))
+        for adv in weather_advisories[:4]:
+            story.append(
+                Paragraph(
+                    f"<b>[{_safe_text(adv.get('severity', 'info')).upper()}] "
+                    f"{_safe_text(adv.get('title'))}</b> "
+                    f"({_safe_text(adv.get('forecast_date'))} — {_safe_text(adv.get('weather_summary'))}): "
+                    f"{_safe_text(adv.get('message'))}",
+                    body_style,
+                )
+            )
+            story.append(Spacer(1, 3))
+
+    story.append(Paragraph(f"Complete Crop Activity Schedule ({len(events)} Activities)", section_style))
+    table_data: List[List[Any]] = [
+        ["Stage", "Activity", "Dates", "Status", "Notes & Source"]
+    ]
+    for ev in events:
+        dates_str = f"{ev.get('scheduled_start_date', '')} to {ev.get('scheduled_end_date', '')}"
+        notes_part = ev.get("farmer_notes") or ev.get("instructions") or ""
+        source_part = ev.get("source") or ""
+        detail_html = f"{_safe_text(notes_part[:160])}<br/><i>Source: {_safe_text(source_part)}</i>"
+        table_data.append(
+            [
+                Paragraph(_safe_text(ev.get("growth_stage")), body_style),
+                Paragraph(f"<b>{_safe_text(ev.get('activity_name'))}</b>", body_style),
+                Paragraph(_safe_text(dates_str), small_style),
+                Paragraph(_safe_text(str(ev.get("status", "")).replace("_", " ").title()), body_style),
+                Paragraph(detail_html, small_style),
+            ]
+        )
+
+    sched_table = Table(
+        table_data,
+        colWidths=[28 * mm, 38 * mm, 32 * mm, 22 * mm, 62 * mm],
+        repeatRows=1,
+    )
+    sched_table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), EMERALD_DARK),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                ("FONTSIZE", (0, 0), (-1, 0), 8.5),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, SLATE_50]),
+                ("GRID", (0, 0), (-1, -1), 0.4, SLATE_200),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ]
+        )
+    )
+    story.extend([sched_table, Spacer(1, 8)])
+    story.append(
+        Paragraph(
+            "Note: Schedule dates are derived from ICAR / State Agricultural University lifecycle stages. "
+            "Adjust field operations for local rainfall, soil moisture, and KVK / agronomist guidance.",
+            small_style,
+        )
+    )
+    doc.build(story)
+    return output_path

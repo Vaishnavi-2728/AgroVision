@@ -30,6 +30,7 @@ def build_analysis_document(
     return {
         "analysis_id": analysis_id,
         "farmer_id": farmer_id,
+        "user_id": farmer_id,
         "crop_type": crop_type,
         "plant_part": plant_part,
         "uploaded_image_path": uploaded_image_path,

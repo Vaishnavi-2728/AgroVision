@@ -2,6 +2,7 @@ import {
   LayoutDashboard,
   Microscope,
   Activity,
+  Calendar,
   Bot,
   CloudSunRain,
   FileBarChart2,
@@ -12,7 +13,8 @@ import {
   X,
 } from 'lucide-react';
 import { FarmerSettings, PageId } from '../types';
-import { NAV_TRANSLATIONS } from '../data/seedData';
+import { useTranslation } from '../i18n/LanguageContext';
+import { TranslationKey } from '../i18n/translations';
 
 interface SidebarProps {
   activePage: PageId;
@@ -23,15 +25,16 @@ interface SidebarProps {
   onCloseMobile: () => void;
 }
 
-const NAV_ITEMS: { id: PageId; icon: typeof LayoutDashboard; key: keyof typeof NAV_TRANSLATIONS.English }[] = [
-  { id: 'dashboard', icon: LayoutDashboard, key: 'dashboard' },
-  { id: 'detection', icon: Microscope, key: 'detection' },
-  { id: 'monitoring', icon: Activity, key: 'monitoring' },
-  { id: 'assistant', icon: Bot, key: 'assistant' },
-  { id: 'weather', icon: CloudSunRain, key: 'weather' },
-  { id: 'reports', icon: FileBarChart2, key: 'reports' },
-  { id: 'history', icon: History, key: 'history' },
-  { id: 'settings', icon: Settings, key: 'settings' },
+const NAV_ITEMS: { id: PageId; icon: typeof LayoutDashboard; key: TranslationKey }[] = [
+  { id: 'dashboard', icon: LayoutDashboard, key: 'nav.dashboard' },
+  { id: 'detection', icon: Microscope, key: 'nav.detection' },
+  { id: 'monitoring', icon: Activity, key: 'nav.monitoring' },
+  { id: 'calendar', icon: Calendar, key: 'nav.calendar' },
+  { id: 'assistant', icon: Bot, key: 'nav.assistant' },
+  { id: 'weather', icon: CloudSunRain, key: 'nav.weather' },
+  { id: 'reports', icon: FileBarChart2, key: 'nav.reports' },
+  { id: 'history', icon: History, key: 'nav.history' },
+  { id: 'settings', icon: Settings, key: 'nav.settings' },
 ];
 
 export function Sidebar({
@@ -42,7 +45,7 @@ export function Sidebar({
   mobileOpen,
   onCloseMobile,
 }: SidebarProps) {
-  const t = NAV_TRANSLATIONS[settings.language];
+  const { t } = useTranslation();
   const initial = (settings.fullName || 'F').trim().charAt(0).toUpperCase();
 
   const handleSelect = (page: PageId) => {
@@ -66,14 +69,14 @@ export function Sidebar({
               AgroVision
             </div>
             <div className="text-[11px] font-medium text-emerald-400 mt-1 leading-none whitespace-nowrap">
-              Smart AI Farming
+              {t('nav.brandSubtitle')}
             </div>
           </div>
         </button>
         <button
           onClick={onCloseMobile}
           className="lg:hidden p-2 text-slate-400 hover:text-white rounded-lg"
-          aria-label="Close navigation menu"
+          aria-label={t('nav.closeMenu')}
         >
           <X className="w-5 h-5" />
         </button>
@@ -99,7 +102,7 @@ export function Sidebar({
                   isActive ? 'text-white scale-105' : 'text-slate-400'
                 }`}
               />
-              <span className="truncate">{t[key]}</span>
+              <span className="truncate">{t(key)}</span>
             </button>
           );
         })}
@@ -115,7 +118,7 @@ export function Sidebar({
           className="w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-xs font-medium text-slate-400 hover:text-white hover:bg-white/[0.06] transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
         >
           <Home className="w-4 h-4 shrink-0" />
-          <span className="truncate">Back to Home</span>
+          <span className="truncate">{t('nav.backHome')}</span>
         </button>
       </div>
 
@@ -130,7 +133,7 @@ export function Sidebar({
           </div>
           <div className="min-w-0 flex-1">
             <div className="text-sm font-semibold text-white truncate">
-              {settings.fullName || 'Farmer'}
+              {settings.fullName || t('nav.farmerRole')}
             </div>
             <div className="text-xs text-slate-400 truncate">
               {settings.location}

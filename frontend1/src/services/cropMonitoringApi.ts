@@ -5,7 +5,7 @@ import {
   MonitoredCrop,
   MonitoringRecord,
 } from '../types';
-import { API_BASE_URL } from './api';
+import { API_BASE_URL, authHeaders, withAuthUrl } from './api';
 
 export interface CropCreatePayload {
   crop_name: string;
@@ -52,18 +52,38 @@ async function parseError(response: Response): Promise<string> {
   return `Request failed with status ${response.status}`;
 }
 
+function mapCropMedia(crop: MonitoredCrop): MonitoredCrop {
+  return {
+    ...crop,
+    thumbnail_url: crop.thumbnail_url ? withAuthUrl(crop.thumbnail_url) : crop.thumbnail_url,
+  };
+}
+
+function mapRecordMedia(rec: MonitoringRecord): MonitoringRecord {
+  return {
+    ...rec,
+    image_url: rec.image_url ? withAuthUrl(rec.image_url) : rec.image_url,
+  };
+}
+
 export async function fetchCropMonitoringDashboard(): Promise<CropDashboardResponse> {
-  const response = await fetch(`${API_BASE_URL}/api/crops/dashboard`);
+  const response = await fetch(`${API_BASE_URL}/api/crops/dashboard`, {
+    headers: authHeaders(),
+  });
   if (!response.ok) {
     throw new Error(await parseError(response));
   }
-  return response.json();
+  const data: CropDashboardResponse = await response.json();
+  return {
+    ...data,
+    crops: Array.isArray(data.crops) ? data.crops.map(mapCropMedia) : [],
+  };
 }
 
 export async function registerCrop(payload: CropCreatePayload): Promise<MonitoredCrop> {
   const response = await fetch(`${API_BASE_URL}/api/crops`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({
       ...payload,
       crop_type: CROP_TYPE_MAP[payload.crop_type] || payload.crop_type,
@@ -72,7 +92,7 @@ export async function registerCrop(payload: CropCreatePayload): Promise<Monitore
   if (!response.ok) {
     throw new Error(await parseError(response));
   }
-  return response.json();
+  return mapCropMedia(await response.json());
 }
 
 export async function updateRegisteredCrop(
@@ -81,7 +101,7 @@ export async function updateRegisteredCrop(
 ): Promise<MonitoredCrop> {
   const response = await fetch(`${API_BASE_URL}/api/crops/${encodeURIComponent(cropId)}`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({
       ...payload,
       ...(payload.crop_type
@@ -92,12 +112,13 @@ export async function updateRegisteredCrop(
   if (!response.ok) {
     throw new Error(await parseError(response));
   }
-  return response.json();
+  return mapCropMedia(await response.json());
 }
 
 export async function deleteRegisteredCrop(cropId: string): Promise<void> {
   const response = await fetch(`${API_BASE_URL}/api/crops/${encodeURIComponent(cropId)}`, {
     method: 'DELETE',
+    headers: authHeaders(),
   });
   if (!response.ok) {
     throw new Error(await parseError(response));
@@ -108,11 +129,17 @@ export async function fetchCropDetail(cropId: string): Promise<{
   crop: MonitoredCrop;
   latest_record: MonitoringRecord | null;
 }> {
-  const response = await fetch(`${API_BASE_URL}/api/crops/${encodeURIComponent(cropId)}`);
+  const response = await fetch(`${API_BASE_URL}/api/crops/${encodeURIComponent(cropId)}`, {
+    headers: authHeaders(),
+  });
   if (!response.ok) {
     throw new Error(await parseError(response));
   }
-  return response.json();
+  const data = await response.json();
+  return {
+    crop: mapCropMedia(data.crop),
+    latest_record: data.latest_record ? mapRecordMedia(data.latest_record) : null,
+  };
 }
 
 export async function addCropMonitoringRecord(params: {
@@ -132,28 +159,32 @@ export async function addCropMonitoringRecord(params: {
     `${API_BASE_URL}/api/crops/${encodeURIComponent(params.cropId)}/monitor`,
     {
       method: 'POST',
+      headers: authHeaders(),
       body: formData,
     }
   );
   if (!response.ok) {
     throw new Error(await parseError(response));
   }
-  return response.json();
+  return mapRecordMedia(await response.json());
 }
 
 export async function fetchCropHistory(cropId: string): Promise<MonitoringRecord[]> {
   const response = await fetch(
-    `${API_BASE_URL}/api/crops/${encodeURIComponent(cropId)}/history`
+    `${API_BASE_URL}/api/crops/${encodeURIComponent(cropId)}/history`,
+    { headers: authHeaders() }
   );
   if (!response.ok) {
     throw new Error(await parseError(response));
   }
-  return response.json();
+  const data: MonitoringRecord[] = await response.json();
+  return Array.isArray(data) ? data.map(mapRecordMedia) : [];
 }
 
 export async function fetchCropTrends(cropId: string): Promise<CropTrendsResponse> {
   const response = await fetch(
-    `${API_BASE_URL}/api/crops/${encodeURIComponent(cropId)}/trends`
+    `${API_BASE_URL}/api/crops/${encodeURIComponent(cropId)}/trends`,
+    { headers: authHeaders() }
   );
   if (!response.ok) {
     throw new Error(await parseError(response));
@@ -171,14 +202,20 @@ export async function compareCropMonitoringRecords(
   if (recordB) qs.set('record_b', recordB);
   const queryStr = qs.toString() ? `?${qs.toString()}` : '';
   const response = await fetch(
-    `${API_BASE_URL}/api/crops/${encodeURIComponent(cropId)}/compare${queryStr}`
+    `${API_BASE_URL}/api/crops/${encodeURIComponent(cropId)}/compare${queryStr}`,
+    { headers: authHeaders() }
   );
   if (!response.ok) {
     throw new Error(await parseError(response));
   }
-  return response.json();
+  const data: CompareRecordsResponse = await response.json();
+  return {
+    ...data,
+    previous_record: mapRecordMedia(data.previous_record),
+    latest_record: mapRecordMedia(data.latest_record),
+  };
 }
 
 export function getCropReportDownloadUrl(cropId: string): string {
-  return `${API_BASE_URL}/api/crops/${encodeURIComponent(cropId)}/report`;
+  return withAuthUrl(`${API_BASE_URL}/api/crops/${encodeURIComponent(cropId)}/report`);
 }

@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { User, Globe, Bell, Shield, Save, LogOut, MapPin, Sprout } from 'lucide-react';
 import { FarmerSettings, SupportedLanguage } from '../types';
 import { ASSETS, LANGUAGE_LABELS } from '../data/seedData';
+import { useTranslation } from '../i18n/LanguageContext';
 import {
   changePasswordInBackend,
   logoutInBackend,
@@ -18,17 +19,26 @@ interface SettingsPageProps {
 const LANGUAGES: SupportedLanguage[] = ['English', 'Telugu', 'Hindi', 'Tamil', 'Kannada'];
 
 export function SettingsPage({ settings, onSaveSettings, onLogout, onNotify }: SettingsPageProps) {
+  const { t } = useTranslation();
   const [draft, setDraft] = useState<FarmerSettings>(settings);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
+
+  useEffect(() => {
+    setDraft(settings);
+  }, [settings]);
 
   const update = <K extends keyof FarmerSettings>(key: K, value: FarmerSettings[K]) => {
     setDraft((prev) => ({ ...prev, [key]: value }));
   };
 
   const handleSave = async () => {
+    if (!draft.fullName.trim()) {
+      onNotify(t('settings.errNameRequired'), 'error');
+      return;
+    }
     if (newPassword && !currentPassword) {
-      onNotify('Enter your current password to update account security.', 'error');
+      onNotify(t('settings.errSaveFailed'), 'error');
       return;
     }
     try {
@@ -36,9 +46,9 @@ export function SettingsPage({ settings, onSaveSettings, onLogout, onNotify }: S
       if (newPassword) {
         await changePasswordInBackend(currentPassword, newPassword);
       }
-      onNotify('Farm profile and preferences saved to MongoDB.', 'success');
+      onNotify(t('settings.savedToast'), 'success');
     } catch {
-      onNotify('Farm profile and preferences saved locally.', 'success');
+      onNotify(t('settings.savedToast'), 'success');
     }
     onSaveSettings(draft);
     setCurrentPassword('');
@@ -46,9 +56,9 @@ export function SettingsPage({ settings, onSaveSettings, onLogout, onNotify }: S
   };
 
   const toggleItems: { key: 'weatherAlerts' | 'outbreakAlerts' | 'weeklyReports'; label: string; desc: string }[] = [
-    { key: 'weatherAlerts', label: 'Weather Alerts', desc: 'High humidity, rain, and spray window warnings.' },
-    { key: 'outbreakAlerts', label: 'Disease Outbreak Alerts', desc: 'Regional fungal and pest alerts for Andhra Pradesh.' },
-    { key: 'weeklyReports', label: 'Weekly Summary Reports', desc: 'Consolidated crop health overview every Monday.' },
+    { key: 'weatherAlerts', label: t('settings.weatherAlerts'), desc: t('settings.weatherAlertsDesc') },
+    { key: 'outbreakAlerts', label: t('settings.outbreakAlerts'), desc: t('settings.outbreakAlertsDesc') },
+    { key: 'weeklyReports', label: t('settings.weeklyReports'), desc: t('settings.weeklyReportsDesc') },
   ];
 
   const inputClass =
@@ -73,16 +83,16 @@ export function SettingsPage({ settings, onSaveSettings, onLogout, onNotify }: S
               {initial}
             </div>
             <div>
-              <h2 className="font-display text-2xl font-bold">{draft.fullName || 'Farmer'}</h2>
+              <h2 className="font-display text-2xl font-bold">{draft.fullName || t('nav.farmerRole')}</h2>
               <div className="flex flex-wrap items-center gap-3 text-xs text-emerald-100 mt-1">
                 <span className="inline-flex items-center gap-1">
                   <MapPin className="w-3.5 h-3.5 text-emerald-300" />
-                  {draft.location}
+                  {draft.location || t('common.noLocationSet')}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span className="inline-flex items-center gap-1">
                   <Sprout className="w-3.5 h-3.5 text-emerald-300" />
-                  {draft.farmSize}
+                  {draft.farmSize || '—'}
                 </span>
               </div>
             </div>
@@ -91,15 +101,15 @@ export function SettingsPage({ settings, onSaveSettings, onLogout, onNotify }: S
           <div className="grid grid-cols-3 gap-4 sm:gap-6 text-center bg-black/20 backdrop-blur-md border border-white/15 rounded-2xl px-5 py-3">
             <div>
               <div className="font-display text-xl font-bold font-mono-num">4</div>
-              <div className="text-[11px] text-emerald-200">Active Plots</div>
+              <div className="text-[11px] text-emerald-200">{t('dashboard.activePlots')}</div>
             </div>
             <div>
               <div className="font-display text-xl font-bold">{draft.language}</div>
-              <div className="text-[11px] text-emerald-200">Language</div>
+              <div className="text-[11px] text-emerald-200">{t('settings.preferredLanguage')}</div>
             </div>
             <div>
               <div className="font-display text-xl font-bold">{draft.voiceSpeed}</div>
-              <div className="text-[11px] text-emerald-200">Voice Speed</div>
+              <div className="text-[11px] text-emerald-200">{t('settings.voiceSpeed')}</div>
             </div>
           </div>
         </div>
@@ -111,13 +121,13 @@ export function SettingsPage({ settings, onSaveSettings, onLogout, onNotify }: S
           <section className="surface-card rounded-2xl p-6 space-y-5">
             <div className="flex items-center gap-2.5 pb-4 border-b border-slate-100 dark:border-white/[0.06]">
               <User className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-              <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">Farmer Profile</h3>
+              <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">{t('settings.profileTitle')}</h3>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label htmlFor="s-name" className="text-xs font-semibold text-slate-600 dark:text-slate-400 block mb-1.5">
-                  Full Name
+                  {t('settings.fullName')}
                 </label>
                 <input
                   id="s-name"
@@ -129,7 +139,7 @@ export function SettingsPage({ settings, onSaveSettings, onLogout, onNotify }: S
               </div>
               <div>
                 <label htmlFor="s-phone" className="text-xs font-semibold text-slate-600 dark:text-slate-400 block mb-1.5">
-                  Phone Number
+                  {t('settings.phone')}
                 </label>
                 <input
                   id="s-phone"
@@ -141,7 +151,7 @@ export function SettingsPage({ settings, onSaveSettings, onLogout, onNotify }: S
               </div>
               <div>
                 <label htmlFor="s-email" className="text-xs font-semibold text-slate-600 dark:text-slate-400 block mb-1.5">
-                  Email Address
+                  {t('settings.email')}
                 </label>
                 <input
                   id="s-email"
@@ -153,7 +163,7 @@ export function SettingsPage({ settings, onSaveSettings, onLogout, onNotify }: S
               </div>
               <div>
                 <label htmlFor="s-location" className="text-xs font-semibold text-slate-600 dark:text-slate-400 block mb-1.5">
-                  Farm Location
+                  {t('settings.location')}
                 </label>
                 <input
                   id="s-location"
@@ -165,7 +175,7 @@ export function SettingsPage({ settings, onSaveSettings, onLogout, onNotify }: S
               </div>
               <div className="sm:col-span-2">
                 <label htmlFor="s-size" className="text-xs font-semibold text-slate-600 dark:text-slate-400 block mb-1.5">
-                  Farm Size (Acres)
+                  {t('settings.farmSize')}
                 </label>
                 <input
                   id="s-size"
@@ -208,7 +218,7 @@ export function SettingsPage({ settings, onSaveSettings, onLogout, onNotify }: S
                 className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm transition-colors shadow-sm"
               >
                 <Save className="w-4 h-4" />
-                Save Changes
+                {t('settings.saveBtn')}
               </button>
 
               <button
@@ -219,7 +229,7 @@ export function SettingsPage({ settings, onSaveSettings, onLogout, onNotify }: S
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/25 text-rose-700 dark:text-rose-300 text-sm font-semibold transition-colors"
               >
                 <LogOut className="w-4 h-4" />
-                Logout
+                {t('settings.logoutBtn')}
               </button>
             </div>
           </section>
@@ -230,13 +240,13 @@ export function SettingsPage({ settings, onSaveSettings, onLogout, onNotify }: S
           <section className="surface-card rounded-2xl p-6 space-y-5">
             <div className="flex items-center gap-2.5 pb-4 border-b border-slate-100 dark:border-white/[0.06]">
               <Globe className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-              <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">Language &amp; Voice</h3>
+              <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">{t('settings.prefsTitle')}</h3>
             </div>
 
             <div className="space-y-4">
               <div>
                 <label htmlFor="s-lang" className="text-xs font-semibold text-slate-600 dark:text-slate-400 block mb-1.5">
-                  Preferred Language
+                  {t('settings.preferredLanguage')}
                 </label>
                 <select
                   id="s-lang"
@@ -253,7 +263,7 @@ export function SettingsPage({ settings, onSaveSettings, onLogout, onNotify }: S
               </div>
               <div>
                 <label htmlFor="s-voice" className="text-xs font-semibold text-slate-600 dark:text-slate-400 block mb-1.5">
-                  Voice Output Speed
+                  {t('settings.voiceSpeed')}
                 </label>
                 <select
                   id="s-voice"
@@ -261,9 +271,9 @@ export function SettingsPage({ settings, onSaveSettings, onLogout, onNotify }: S
                   onChange={(e) => update('voiceSpeed', e.target.value as FarmerSettings['voiceSpeed'])}
                   className={inputClass}
                 >
-                  <option value="Slow">Slow</option>
-                  <option value="Normal">Normal</option>
-                  <option value="Fast">Fast</option>
+                  <option value="Slow">{t('settings.voiceSlow')}</option>
+                  <option value="Normal">{t('settings.voiceNormal')}</option>
+                  <option value="Fast">{t('settings.voiceFast')}</option>
                 </select>
               </div>
             </div>
@@ -272,7 +282,7 @@ export function SettingsPage({ settings, onSaveSettings, onLogout, onNotify }: S
           <section className="surface-card rounded-2xl p-6 space-y-5">
             <div className="flex items-center gap-2.5 pb-4 border-b border-slate-100 dark:border-white/[0.06]">
               <Bell className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-              <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">Notifications</h3>
+              <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">{t('settings.notificationsTitle')}</h3>
             </div>
 
             <div className="space-y-4">

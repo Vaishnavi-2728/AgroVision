@@ -4,7 +4,6 @@ from typing import Any, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 from app.config.database import get_database
-from app.config.settings import get_settings
 from app.models.user import USERS_COLLECTION
 from app.schemas.analysis_schema import AnalysisResponse, SaveAnalysisRequest
 from app.services.disease_service import get_analysis_by_id
@@ -15,28 +14,31 @@ from app.services.history_service import (
     save_analysis_from_frontend,
 )
 from app.services.weather_service import get_weather_advisory
+from app.utils.auth import get_current_user_id
 
 router = APIRouter(tags=["History & Dashboard"])
 
 
 @router.get("/api/dashboard")
 def dashboard_overview(
+    current_user_id: str = Depends(get_current_user_id),
     db: Any = Depends(get_database),
 ):
     """Return aggregated statistics from MongoDB, recent analyses, and live weather."""
-    settings = get_settings()
-    farmer_id = settings.default_farmer_id
-    user = db[USERS_COLLECTION].find_one({"farmer_id": farmer_id}) or {}
-    location = user.get("farm_location") or "Kanuru, Andhra Pradesh"
+    user = db[USERS_COLLECTION].find_one({"farmer_id": current_user_id}) or {}
+    location = str(user.get("farm_location") or "").strip()
 
     weather_data = None
     weather_error = None
-    try:
-        weather_data = get_weather_advisory(location)
-    except HTTPException as exc:
-        weather_error = exc.detail
+    if location:
+        try:
+            weather_data = get_weather_advisory(location)
+        except HTTPException as exc:
+            weather_error = exc.detail
+    else:
+        weather_error = "Farm location is not set in Settings."
 
-    summary = get_dashboard_summary(db=db, farmer_id=farmer_id, weather_data=weather_data)
+    summary = get_dashboard_summary(db=db, farmer_id=current_user_id, weather_data=weather_data)
     if weather_error:
         summary["weather_error"] = weather_error
     return summary
@@ -51,16 +53,16 @@ def get_history(
     search: Optional[str] = Query(default=None),
     page: int = Query(default=1, ge=1),
     limit: int = Query(default=50, ge=1, le=200),
+    current_user_id: str = Depends(get_current_user_id),
     db: Any = Depends(get_database),
 ):
     """
     Return saved analysis records as a JSON array (compatible with the React frontend)
     with pagination metadata exposed via X-* response headers.
     """
-    settings = get_settings()
     items, total = list_analyses(
         db=db,
-        farmer_id=settings.default_farmer_id,
+        farmer_id=current_user_id,
         crop=crop,
         disease_status=status,
         date=date,
@@ -79,13 +81,13 @@ def get_history(
 @router.post("/api/history", response_model=AnalysisResponse)
 def save_history_record(
     payload: SaveAnalysisRequest,
+    current_user_id: str = Depends(get_current_user_id),
     db: Any = Depends(get_database),
 ):
     """Save or confirm persistence of an analysis record from the frontend."""
-    settings = get_settings()
     return save_analysis_from_frontend(
         db=db,
-        farmer_id=settings.default_farmer_id,
+        farmer_id=current_user_id,
         payload=payload,
     )
 
@@ -93,13 +95,13 @@ def save_history_record(
 @router.get("/api/history/{analysis_id}", response_model=AnalysisResponse)
 def get_history_item(
     analysis_id: str,
+    current_user_id: str = Depends(get_current_user_id),
     db: Any = Depends(get_database),
 ):
     """Retrieve full details for a single saved analysis record."""
-    settings = get_settings()
     return get_analysis_by_id(
         db=db,
-        farmer_id=settings.default_farmer_id,
+        farmer_id=current_user_id,
         analysis_id=analysis_id,
     )
 
@@ -107,12 +109,12 @@ def get_history_item(
 @router.delete("/api/history/{analysis_id}")
 def delete_history_item(
     analysis_id: str,
+    current_user_id: str = Depends(get_current_user_id),
     db: Any = Depends(get_database),
 ):
     """Delete an analysis record and its uploaded file (if local)."""
-    settings = get_settings()
     return delete_analysis(
         db=db,
-        farmer_id=settings.default_farmer_id,
+        farmer_id=current_user_id,
         analysis_id=analysis_id,
     )

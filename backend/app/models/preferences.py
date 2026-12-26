@@ -15,6 +15,7 @@ def build_preferences_document(
     """Construct a MongoDB document for the `preferences` collection."""
     return {
         "farmer_id": farmer_id,
+        "user_id": farmer_id,
         "preferred_language": preferred_language,
         "voice_speed": str(voice_speed),
         "weather_notifications": bool(weather_notifications),

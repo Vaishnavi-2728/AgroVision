@@ -27,7 +27,7 @@ def format_analysis_response(doc: Dict[str, Any]) -> Dict[str, Any]:
         created_iso = datetime.now(timezone.utc)
 
     conf_score = float(doc.get("confidence_score", 0.0))
-    conf_pct = int(round(max(0.0, min(1.0, conf_score)) * 100))
+    conf_pct = round(max(0.0, min(1.0, conf_score)) * 100, 1)
 
     raw_image_path = str(doc.get("uploaded_image_path", ""))
     image_url = (
@@ -69,6 +69,14 @@ def format_analysis_response(doc: Dict[str, Any]) -> Dict[str, Any]:
         "top_predictions": doc.get("top_predictions", []),
         "possible_conditions": doc.get("possible_conditions", []),
         "uncertain": bool(doc.get("uncertain", False)),
+        "confidence_warning": doc.get(
+            "confidence_warning",
+            (
+                "Low confidence – Please upload a clearer image for better results. Visual verification is recommended."
+                if doc.get("uncertain")
+                else ""
+            ),
+        ),
         "prediction_note": doc.get("prediction_note", ""),
         "created_at": created_iso,
     }
@@ -173,6 +181,7 @@ def analyze_plant_image(
         prediction_note=prediction.get("prediction_note", ""),
     )
     doc["possible_conditions"] = prediction.get("possible_conditions", [])
+    doc["confidence_warning"] = prediction.get("confidence_warning", "")
 
     db[ANALYSES_COLLECTION].insert_one(doc)
     return format_analysis_response(doc)

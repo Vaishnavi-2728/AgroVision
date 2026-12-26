@@ -63,7 +63,7 @@ def test_sarox_model_loading_and_registry(client):
 
 
 def test_sarox_real_unknown_image_handling(client):
-    """Run real ONNX inference on a solid gray image; Sarox should reject or mark uncertain."""
+    """Run real ONNX inference on a solid gray image; Sarox returns top candidate with Low Confidence warning."""
     resp = client.post(
         "/api/disease-detection/analyze",
         files={"image": ("blank.png", _make_png_bytes(color=(128, 128, 128)), "image/png")},
@@ -73,11 +73,111 @@ def test_sarox_real_unknown_image_handling(client):
     body = resp.json()
     assert body["model_used"] == "sarang-sketch/sarox-agriDetect"
     assert body["uncertain"] is True
-    assert body["status"] in ("Unknown", "Uncertain")
-    assert isinstance(body["top_predictions"], list)
+    assert body["status"] == "Low Confidence"
+    assert body["disease"] != "Unknown / Not a Plant"
+    assert body["disease"] != "Unknown / Uncertain"
+    assert "Low confidence" in body["confidence_warning"]
+    assert isinstance(body["top_predictions"], list) and len(body["top_predictions"]) >= 1
 
     # Clean up saved test upload & DB row
     client.delete(f"/api/history/{body['id']}")
+
+
+def test_hybrid_model_all_38_classes_and_low_confidence(client):
+    """Verify all 38 Hybrid classes format cleanly and low-confidence predictions return top-3 + warning."""
+    from app.ai.hybrid_disease_model import hybrid_disease_model
+
+    assert len(hybrid_disease_model.classes) == 38
+    for raw_cls in hybrid_disease_model.classes:
+        crop_name, disease_name = hybrid_disease_model._format_class_label(raw_cls)
+        assert crop_name and disease_name
+
+    mock_hybrid_result = {
+        "crop": "Tomato",
+        "disease": "Early Blight",
+        "raw_label": "Tomato___Early_blight",
+        "confidence": 0.425,
+        "uncertain": True,
+        "confidence_warning": (
+            "Low confidence – Please upload a clearer image for better results. "
+            "Visual verification is recommended before taking treatment action."
+        ),
+        "top_predictions": [
+            {"label": "Tomato___Early_blight", "display_name": "Tomato - Early Blight", "confidence_score": 0.425},
+            {"label": "Tomato___Late_blight", "display_name": "Tomato - Late Blight", "confidence_score": 0.312},
+            {"label": "Tomato___healthy", "display_name": "Tomato - Healthy", "confidence_score": 0.183},
+        ],
+        "model_used": "Crop Disease Hybrid (ConvNeXt-Tiny + EfficientNetV2-S)",
+        "prediction_note": "Low confidence (42.5% < 50% threshold).",
+    }
+    with patch.object(hybrid_disease_model, "predict", return_value=mock_hybrid_result):
+        resp = client.post(
+            "/api/disease-hybrid/analyze",
+            files={"image": ("leaf.png", _make_png_bytes(), "image/png")},
+            data={"crop": "Tomato", "plant_part": "Leaf"},
+        )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["disease"] == "Early Blight"
+    assert body["confidence"] == 42.5
+    assert body["status"] == "Low Confidence"
+    assert len(body["top_predictions"]) == 3
+    assert "Low confidence" in body["confidence_warning"]
+    client.delete(f"/api/history/{body['analysis_id']}")
+
+
+def test_sarox_real_filters_strictly_by_selected_crop_and_part(client):
+    """Selecting Tomato + Fruit must ONLY return tomato|fruit|* predictions, never Wheat/Leaf."""
+    resp = client.post(
+        "/api/disease-detection/analyze",
+        files={"image": ("sample.png", _make_png_bytes((180, 40, 30)), "image/png")},
+        data={"crop": "Tomato", "plant_part": "Fruit"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["crop"] == "Tomato"
+    assert body["part"] == "Fruit"
+    assert len(body["top_predictions"]) == 3
+    for tp in body["top_predictions"]:
+        assert tp["label"].startswith("tomato|fruit|")
+    client.delete(f"/api/history/{body['id']}")
+
+
+def test_sarox_real_no_matching_class_for_chili_leaf(client):
+    """Sarox only has Chilli Fruit classes; requesting Chili + Leaf must return No Matching Class."""
+    resp = client.post(
+        "/api/disease-detection/analyze",
+        files={"image": ("chili.png", _make_png_bytes((40, 140, 40)), "image/png")},
+        data={"crop": "Chili", "plant_part": "Leaf"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["status"] == "No Matching Class"
+    assert body["disease"] == "No Matching Disease Found"
+    assert body["top_predictions"] == []
+    client.delete(f"/api/history/{body['id']}")
+
+
+def test_hybrid_filters_unsupported_crop_and_non_leaf_part(client):
+    """Hybrid only supports Leaf classes for its 14 crops; Tomato+Fruit and Rice+Leaf return No Matching Class."""
+    with patch("app.ai.hybrid_disease_model.hybrid_disease_model.load", return_value=None):
+        r_fruit = client.post(
+            "/api/disease-hybrid/analyze",
+            files={"image": ("tomato_fruit.png", _make_png_bytes((180, 40, 30)), "image/png")},
+            data={"crop": "Tomato", "plant_part": "Fruit"},
+        )
+        assert r_fruit.status_code == 200
+        assert r_fruit.json()["status"] == "No Matching Class"
+        client.delete(f"/api/history/{r_fruit.json()['analysis_id']}")
+
+        r_rice = client.post(
+            "/api/disease-hybrid/analyze",
+            files={"image": ("rice_leaf.png", _make_png_bytes((40, 150, 40)), "image/png")},
+            data={"crop": "Rice", "plant_part": "Leaf"},
+        )
+        assert r_rice.status_code == 200
+        assert r_rice.json()["status"] == "No Matching Class"
+        client.delete(f"/api/history/{r_rice.json()['analysis_id']}")
 
 
 def test_sarox_real_assess_plant_multi_image(client):

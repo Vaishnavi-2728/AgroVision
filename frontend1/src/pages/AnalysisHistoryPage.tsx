@@ -17,6 +17,7 @@ import { CROP_TYPES } from '../data/seedData';
 import { StatusLabel } from '../components/StatusLabel';
 import { CropImage } from '../components/CropImage';
 import { AnimatedNumber } from '../components/AnimatedNumber';
+import { useTranslation } from '../i18n/LanguageContext';
 
 interface AnalysisHistoryPageProps {
   records: AnalysisRecord[];
@@ -29,6 +30,7 @@ export function AnalysisHistoryPage({
   onInspectRecord,
   onDeleteRecord,
 }: AnalysisHistoryPageProps) {
+  const { t } = useTranslation();
   const [query, setQuery] = useState('');
   const [cropFilter, setCropFilter] = useState('All Crops');
   const [statusFilter, setStatusFilter] = useState<'All Statuses' | DiagnosisStatus>('All Statuses');
@@ -66,7 +68,7 @@ export function AnalysisHistoryPage({
             <Microscope className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-xs font-medium text-slate-500">Total Scans</div>
+            <div className="text-xs font-medium text-slate-500">{t('dashboard.totalAnalyses')}</div>
             <div className="font-display text-2xl font-bold text-slate-900 dark:text-white leading-tight">
               <AnimatedNumber value={records.length} />
             </div>
@@ -77,7 +79,7 @@ export function AnalysisHistoryPage({
             <CheckCircle2 className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-xs font-medium text-slate-500">Healthy</div>
+            <div className="text-xs font-medium text-slate-500">{t('common.healthy')}</div>
             <div className="font-display text-2xl font-bold text-emerald-600 dark:text-emerald-400 leading-tight">
               <AnimatedNumber value={healthyCount} />
             </div>
@@ -88,7 +90,7 @@ export function AnalysisHistoryPage({
             <AlertTriangle className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-xs font-medium text-slate-500">Diseased</div>
+            <div className="text-xs font-medium text-slate-500">{t('common.diseased')}</div>
             <div className="font-display text-2xl font-bold text-rose-600 dark:text-rose-400 leading-tight">
               <AnimatedNumber value={diseaseCount} />
             </div>
@@ -99,7 +101,7 @@ export function AnalysisHistoryPage({
             <HelpCircle className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-xs font-medium text-slate-500">Uncertain</div>
+            <div className="text-xs font-medium text-slate-500">{t('common.uncertain')}</div>
             <div className="font-display text-2xl font-bold text-amber-600 dark:text-amber-400 leading-tight">
               <AnimatedNumber value={uncertainCount} />
             </div>
@@ -115,7 +117,7 @@ export function AnalysisHistoryPage({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search crop, disease, or record ID..."
+            placeholder={t('history.searchPlaceholder')}
             className="w-full bg-slate-50 dark:bg-[#090F13] border border-slate-200 dark:border-white/[0.09] focus:border-emerald-500 rounded-xl pl-10 pr-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/25"
           />
         </div>
@@ -124,10 +126,10 @@ export function AnalysisHistoryPage({
           <select
             value={cropFilter}
             onChange={(e) => setCropFilter(e.target.value)}
-            aria-label="Filter by crop"
+            aria-label={t('history.filterCrop')}
             className="flex-1 sm:flex-initial bg-slate-50 dark:bg-[#090F13] border border-slate-200 dark:border-white/[0.09] rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200"
           >
-            <option value="All Crops">All Crops</option>
+            <option value="All Crops">{t('common.allCrops')}</option>
             {CROP_TYPES.map((c) => (
               <option key={c} value={c}>
                 {c}
@@ -138,13 +140,13 @@ export function AnalysisHistoryPage({
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as 'All Statuses' | DiagnosisStatus)}
-            aria-label="Filter by status"
+            aria-label={t('history.filterStatus')}
             className="flex-1 sm:flex-initial bg-slate-50 dark:bg-[#090F13] border border-slate-200 dark:border-white/[0.09] rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200"
           >
-            <option value="All Statuses">All Statuses</option>
-            <option value="Healthy">Healthy</option>
-            <option value="Diseased">Diseased</option>
-            <option value="Uncertain">Uncertain</option>
+            <option value="All Statuses">{t('common.allStatuses')}</option>
+            <option value="Healthy">{t('common.healthy')}</option>
+            <option value="Diseased">{t('common.diseased')}</option>
+            <option value="Uncertain">{t('common.uncertain')}</option>
           </select>
 
           <input
@@ -205,7 +207,7 @@ export function AnalysisHistoryPage({
       {viewMode === 'grid' ? (
         filtered.length === 0 ? (
           <div className="surface-card rounded-2xl py-16 px-6 text-center text-sm text-slate-500">
-            No matching scans found. Try clearing your filters or upload a new plant photo.
+            {records.length === 0 ? t('history.emptyTitle') : t('history.noMatches')}
           </div>
         ) : (
           <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -247,7 +249,7 @@ export function AnalysisHistoryPage({
                     <span className="font-mono-num text-[11px] text-slate-400">{record.id}</span>
                     <div className="flex items-center gap-2">
                       <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                        Inspect
+                        {t('common.viewDetails')}
                         <ArrowUpRight className="w-3.5 h-3.5" />
                       </span>
                       <button
@@ -273,19 +275,19 @@ export function AnalysisHistoryPage({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200/80 dark:border-white/[0.07] text-xs font-semibold text-slate-500 dark:text-slate-400 bg-slate-50/80 dark:bg-white/[0.02]">
-                  <th className="py-3.5 px-5">Specimen</th>
-                  <th className="py-3.5 px-4">Crop</th>
-                  <th className="py-3.5 px-4">Detected Condition</th>
-                  <th className="py-3.5 px-4">Status</th>
-                  <th className="py-3.5 px-4">Date</th>
-                  <th className="py-3.5 px-5 text-right">Actions</th>
+                  <th className="py-3.5 px-5">{t('history.colImage')}</th>
+                  <th className="py-3.5 px-4">{t('history.colCropPart')}</th>
+                  <th className="py-3.5 px-4">{t('history.colDisease')}</th>
+                  <th className="py-3.5 px-4">{t('history.colStatus')}</th>
+                  <th className="py-3.5 px-4">{t('history.colDate')}</th>
+                  <th className="py-3.5 px-5 text-right">{t('history.colAction')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
                 {filtered.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="py-16 px-6 text-center text-sm text-slate-500">
-                      No matching records found.
+                      {records.length === 0 ? t('history.emptyTitle') : t('history.noMatches')}
                     </td>
                   </tr>
                 ) : (
@@ -325,7 +327,7 @@ export function AnalysisHistoryPage({
                             }}
                             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-semibold"
                           >
-                            Details
+                            {t('common.viewDetails')}
                             <ArrowUpRight className="w-3.5 h-3.5" />
                           </button>
                           <button

@@ -22,6 +22,7 @@ import { AI_MODELS, ASSETS, CROP_TYPES, PLANT_PARTS, SAMPLE_SPECIMENS } from '..
 import { StatusLabel } from '../components/StatusLabel';
 import { CropImage } from '../components/CropImage';
 import { analyzePlantWithBackend } from '../services/api';
+import { useTranslation } from '../i18n/LanguageContext';
 
 interface DiseaseDetectionPageProps {
   settings: FarmerSettings;
@@ -65,6 +66,7 @@ export function DiseaseDetectionPage({
   onAskAboutDiagnosis,
   onNotify,
 }: DiseaseDetectionPageProps) {
+  const { t } = useTranslation();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
 
@@ -133,6 +135,7 @@ export function DiseaseDetectionPage({
         sampleAssetPath: selectedSamplePath || undefined,
         cropType,
         plantPart,
+        modelId,
       });
 
       setResult(newRecord);
@@ -154,10 +157,10 @@ export function DiseaseDetectionPage({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
         <div>
           <h2 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight">
-            Plant Disease Detection
+            {t('detection.title')}
           </h2>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-            Upload or capture a leaf photo for instant pathology diagnosis and treatment guidance in {settings.language}.
+            {t('detection.subtitle', { language: settings.language })}
           </p>
         </div>
         {selectedImage && (
@@ -171,7 +174,7 @@ export function DiseaseDetectionPage({
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors self-start sm:self-auto"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            Clear Specimen
+            {t('detection.clearImage')}
           </button>
         )}
       </div>
@@ -181,7 +184,7 @@ export function DiseaseDetectionPage({
         <div className="lg:col-span-5 surface-card rounded-2xl p-6 space-y-5 animate-card-rise stagger-1">
           <div>
             <label className="text-sm font-bold text-slate-900 dark:text-white block mb-3">
-              Upload Plant Image
+              {t('detection.uploadTitle')}
             </label>
 
             <div
@@ -231,10 +234,10 @@ export function DiseaseDetectionPage({
                     <UploadCloud className="w-6 h-6" />
                   </div>
                   <div className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                    Click to upload or drag &amp; drop
+                    {t('detection.dragDrop')}
                   </div>
                   <div className="text-xs text-slate-500 mt-1">
-                    JPG, PNG, or WebP · up to 10MB
+                    {t('detection.fileLimits')}
                   </div>
                 </div>
               )}
@@ -267,7 +270,7 @@ export function DiseaseDetectionPage({
               className="mt-3 w-full py-2.5 px-4 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-white/[0.04] dark:hover:bg-white/[0.08] border border-slate-200 dark:border-white/[0.08] text-sm font-semibold text-slate-700 dark:text-slate-200 transition-colors flex items-center justify-center gap-2"
             >
               <Camera className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              Capture Image using Camera
+              {t('detection.useCamera')}
             </button>
           </div>
 
@@ -305,7 +308,7 @@ export function DiseaseDetectionPage({
           <div className="space-y-4 pt-3 border-t border-slate-100 dark:border-white/[0.06]">
             <div>
               <label htmlFor="model-select" className="text-xs font-semibold text-slate-600 dark:text-slate-400 block mb-1.5">
-                Select AI Model
+                {t('detection.modelLabel')}
               </label>
               <select
                 id="model-select"
@@ -324,7 +327,7 @@ export function DiseaseDetectionPage({
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label htmlFor="crop-select" className="text-xs font-semibold text-slate-600 dark:text-slate-400 block mb-1.5">
-                  Crop Type
+                  {t('detection.cropLabel')}
                 </label>
                 <select
                   id="crop-select"
@@ -341,7 +344,7 @@ export function DiseaseDetectionPage({
               </div>
               <div>
                 <label htmlFor="part-select" className="text-xs font-semibold text-slate-600 dark:text-slate-400 block mb-1.5">
-                  Plant Part
+                  {t('detection.partLabel')}
                 </label>
                 <select
                   id="part-select"
@@ -364,7 +367,7 @@ export function DiseaseDetectionPage({
               className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-emerald-600/40 disabled:text-white/80 text-white font-semibold text-sm transition-all duration-200 shadow-lg shadow-emerald-600/20 disabled:shadow-none flex items-center justify-center gap-2 active:scale-[0.99]"
             >
               <Microscope className={`w-4 h-4 ${analyzing ? 'animate-spin' : ''}`} />
-              {analyzing ? 'Scanning Specimen...' : 'Analyze Image'}
+              {analyzing ? t('detection.analyzingBtn') : t('detection.analyzeBtn')}
             </button>
           </div>
         </div>
@@ -378,10 +381,10 @@ export function DiseaseDetectionPage({
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
-                      Ready to Diagnose
+                      {t('detection.emptyResultTitle')}
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      Follow these 3 tips for highest diagnostic accuracy.
+                      {t('detection.emptyResultDesc')}
                     </p>
                   </div>
                   <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/12 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
@@ -506,7 +509,7 @@ export function DiseaseDetectionPage({
                   <div className="flex items-center gap-3 flex-wrap">
                     <StatusLabel status={result.status} />
                     <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">·</span>
-                    <span className="text-xs font-medium text-slate-600 dark:text-slate-400">Severity: {result.severity}</span>
+                    <span className="text-xs font-medium text-slate-600 dark:text-slate-400">{t('detection.severityLabel')}: {result.severity}</span>
                     <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">·</span>
                     <span className="font-mono-num text-xs text-slate-500">{result.id}</span>
                   </div>
@@ -519,7 +522,7 @@ export function DiseaseDetectionPage({
                 </div>
 
                 <div className="text-left sm:text-right shrink-0">
-                  <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Confidence</div>
+                  <div className="text-xs font-medium text-slate-500 dark:text-slate-400">{t('detection.confidenceScore')}</div>
                   <div className="font-mono-num text-3xl font-bold text-emerald-600 dark:text-emerald-400 leading-tight">
                     {result.confidence}%
                   </div>
@@ -539,10 +542,56 @@ export function DiseaseDetectionPage({
                 />
               </div>
 
+              {(result.status === 'Low Confidence' || result.status === 'No Matching Class' || result.confidenceWarning) && (
+                <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 flex items-start gap-3">
+                  <ShieldAlert className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                  <div className="text-xs sm:text-sm text-amber-900 dark:text-amber-200 leading-relaxed">
+                    <strong>
+                      {result.status === 'No Matching Class'
+                        ? 'No Matching Class:'
+                        : 'Visual Verification Recommended:'}
+                    </strong>{' '}
+                    {result.confidenceWarning ||
+                      'Low confidence – Please upload a clearer image for better results. This prediction is not a confirmed diagnosis.'}
+                  </div>
+                </div>
+              )}
+
+              {result.topPredictions && result.topPredictions.length > 0 && (
+                <div className="p-4 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/[0.07] space-y-2.5">
+                  <div className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                    {t('detection.otherPredictions')} ({result.topPredictions.length})
+                  </div>
+                  <div className="space-y-2">
+                    {result.topPredictions.map((tp, idx) => {
+                      const pct = Math.round(tp.confidence_score * 1000) / 10;
+                      return (
+                        <div key={`${tp.label}-${idx}`} className="space-y-1">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-medium text-slate-800 dark:text-slate-200">
+                              {idx + 1}. {tp.display_name || tp.label}
+                            </span>
+                            <span className="font-mono-num font-bold text-slate-700 dark:text-slate-300">
+                              {pct}%
+                            </span>
+                          </div>
+                          <div className="h-1.5 rounded-full bg-slate-200 dark:bg-white/[0.08] overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-emerald-500"
+                              style={{ width: `${Math.min(100, Math.max(2, pct))}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {result.immediateAction && (
                 <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-500/[0.08] border border-emerald-200 dark:border-emerald-500/20">
                   <div className="text-xs font-bold text-emerald-800 dark:text-emerald-300 mb-1">
-                    Recommended Next Step (24h)
+                    {t('detection.recommendedActions')}
                   </div>
                   <p className="text-sm text-emerald-950/90 dark:text-slate-200 leading-relaxed">{result.immediateAction}</p>
                 </div>
@@ -550,10 +599,10 @@ export function DiseaseDetectionPage({
 
               <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-white/[0.04] overflow-x-auto">
                 {[
-                  { id: 'overview', label: 'Symptoms', icon: CheckCircle2 },
-                  { id: 'organic', label: 'Organic Care', icon: Leaf },
-                  { id: 'chemical', label: 'Targeted Spray', icon: FlaskConical },
-                  { id: 'prevention', label: 'Prevention', icon: ShieldCheck },
+                  { id: 'overview', label: t('detection.visibleSymptoms'), icon: CheckCircle2 },
+                  { id: 'organic', label: t('detection.preventiveMeasures'), icon: Leaf },
+                  { id: 'chemical', label: t('detection.recommendedActions'), icon: FlaskConical },
+                  { id: 'prevention', label: t('drawer.prevention'), icon: ShieldCheck },
                 ].map(({ id, label, icon: Icon }) => (
                   <button
                     key={id}
@@ -622,18 +671,18 @@ export function DiseaseDetectionPage({
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition-colors shadow-sm"
                 >
                   <FileBarChart2 className="w-4 h-4" />
-                  Generate Full Report
+                  {t('detection.generateReport')}
                 </button>
                 <button
                   onClick={() =>
                     onAskAboutDiagnosis(
-                      `I just scanned a ${result.cropName} ${result.plantPart} showing ${result.diseaseName} (${result.confidence}% confidence, ${result.severity} severity). What is the safest 7-day recovery plan for Kanuru, AP weather?`
+                      `I just scanned a ${result.cropName} ${result.plantPart} showing ${result.diseaseName} (${result.confidence}% confidence, ${result.severity} severity). What is the safest 7-day recovery plan?`
                     )
                   }
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-white/[0.07] dark:hover:bg-white/[0.12] text-slate-800 dark:text-white text-sm font-semibold transition-colors"
                 >
                   <MessageSquare className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  Ask AI Assistant
+                  {t('detection.askAgroBot')}
                 </button>
               </div>
             </div>

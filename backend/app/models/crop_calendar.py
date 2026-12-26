@@ -1,0 +1,61 @@
+from datetime import datetime, timezone
+from typing import Any, Dict, Optional
+
+CROP_CALENDAR_EVENTS_COLLECTION = "crop_calendar_events"
+
+
+def build_calendar_event_document(
+    *,
+    event_id: str,
+    crop_id: str,
+    user_id: str,
+    crop_name: str,
+    crop_type: str,
+    variety: Optional[str],
+    season: str,
+    field_location: str,
+    activity_name: str,
+    description: str,
+    why_important: str,
+    growth_stage: str,
+    stage_order: int,
+    scheduled_start_date: str,
+    scheduled_end_date: str,
+    instructions: str,
+    precautions: str,
+    source: str,
+    is_estimated: bool = False,
+    is_ai_suggested: bool = False,
+    status: str = "upcoming",
+    completed_at: Optional[datetime] = None,
+    farmer_notes: str = "",
+) -> Dict[str, Any]:
+    now = datetime.now(timezone.utc)
+    return {
+        "event_id": event_id,
+        "crop_id": crop_id,
+        "user_id": user_id,
+        "farmer_id": user_id,
+        "crop_name": crop_name,
+        "crop_type": crop_type,
+        "variety": variety or "",
+        "season": season,
+        "field_location": field_location,
+        "activity_name": activity_name,
+        "description": description,
+        "why_important": why_important,
+        "growth_stage": growth_stage,
+        "stage_order": stage_order,
+        "scheduled_start_date": scheduled_start_date,
+        "scheduled_end_date": scheduled_end_date,
+        "status": status,
+        "instructions": instructions,
+        "precautions": precautions,
+        "source": source,
+        "is_estimated": is_estimated,
+        "is_ai_suggested": is_ai_suggested,
+        "completed_at": completed_at,
+        "farmer_notes": farmer_notes,
+        "created_at": now,
+        "updated_at": now,
+    }

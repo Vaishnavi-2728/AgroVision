@@ -20,6 +20,7 @@ import {
 import { DailyForecast, FarmerSettings } from '../types';
 import { WEEKLY_FORECAST } from '../data/seedData';
 import { BackendWeatherPayload } from '../services/api';
+import { useTranslation } from '../i18n/LanguageContext';
 
 interface WeatherAdvisoryPageProps {
   settings: FarmerSettings;
@@ -49,6 +50,7 @@ const CROP_RISK_MATRIX = [
 ];
 
 export function WeatherAdvisoryPage({ settings, liveWeather }: WeatherAdvisoryPageProps) {
+  const { t } = useTranslation();
   const forecastList = liveWeather && liveWeather.forecast.length > 0 ? liveWeather.forecast : WEEKLY_FORECAST;
   const [selectedDayId, setSelectedDayId] = useState(forecastList[0].id);
   const activeDay = forecastList.find((d) => d.id === selectedDayId) ?? forecastList[0];
@@ -83,7 +85,7 @@ export function WeatherAdvisoryPage({ settings, liveWeather }: WeatherAdvisoryPa
           <div className="space-y-3">
             <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-100">
               <MapPin className="w-3.5 h-3.5" />
-              {settings.location}, IN · {activeDay.day}, {activeDay.date}
+              {settings.location || t('common.noLocationSet')} · {activeDay.day}, {activeDay.date}
             </div>
             <div className="flex items-center gap-5">
               <div className="w-16 h-16 rounded-2xl bg-white/15 border border-white/25 backdrop-blur-md flex items-center justify-center text-amber-200 shrink-0">
@@ -94,7 +96,7 @@ export function WeatherAdvisoryPage({ settings, liveWeather }: WeatherAdvisoryPa
                   {activeDay.high}°<span className="text-3xl font-medium text-teal-100 ml-0.5">C</span>
                 </div>
                 <div className="text-sm text-teal-50/90 mt-1.5 font-medium">
-                  {activeDay.condition} · Feels like {activeDay.feelsLike}° · Low {activeDay.low}°
+                  {activeDay.condition} · {t('dashboard.feelsLike', { temp: activeDay.feelsLike })} · {activeDay.low}°
                 </div>
               </div>
             </div>
@@ -104,14 +106,14 @@ export function WeatherAdvisoryPage({ settings, liveWeather }: WeatherAdvisoryPa
             <div>
               <div className="flex items-center gap-1.5 text-xs text-teal-100">
                 <Droplets className="w-3.5 h-3.5 text-sky-200" />
-                Humidity
+                {t('weather.humidity')}
               </div>
               <div className="mt-1.5 font-mono-num text-xl font-bold text-white">{activeDay.humidity}%</div>
             </div>
             <div>
               <div className="flex items-center gap-1.5 text-xs text-teal-100">
                 <Wind className="w-3.5 h-3.5 text-emerald-200" />
-                Wind Speed
+                {t('weather.windSpeed')}
               </div>
               <div className="mt-1.5 font-mono-num text-xl font-bold text-white">
                 {activeDay.windKmh} <span className="text-xs font-normal text-teal-100">km/h</span>
@@ -120,14 +122,14 @@ export function WeatherAdvisoryPage({ settings, liveWeather }: WeatherAdvisoryPa
             <div>
               <div className="flex items-center gap-1.5 text-xs text-teal-100">
                 <Umbrella className="w-3.5 h-3.5 text-indigo-200" />
-                Rain Prob
+                {t('weather.rainChance')}
               </div>
               <div className="mt-1.5 font-mono-num text-xl font-bold text-white">{activeDay.rainProb}%</div>
             </div>
             <div>
               <div className="flex items-center gap-1.5 text-xs text-teal-100">
                 <Thermometer className="w-3.5 h-3.5 text-amber-200" />
-                Min / Max
+                {t('weather.minMax')}
               </div>
               <div className="mt-1.5 font-mono-num text-xl font-bold text-white">
                 {activeDay.low}°/{activeDay.high}°
@@ -154,7 +156,7 @@ export function WeatherAdvisoryPage({ settings, liveWeather }: WeatherAdvisoryPa
             </div>
             <div>
               <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
-                Spray Window: {activeDay.sprayRating}
+                {t('weather.sprayAdvisory')}: {activeDay.sprayRating}
               </h3>
               <div className="text-xs text-slate-500 dark:text-slate-400 font-mono-num mt-0.5">
                 {activeDay.sprayWindow}
@@ -177,7 +179,7 @@ export function WeatherAdvisoryPage({ settings, liveWeather }: WeatherAdvisoryPa
             </div>
             <div>
               <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
-                Irrigation Advisory
+                {t('weather.irrigationAdvisory')}
               </h3>
               <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 UV Index {activeDay.uvIndex} · {settings.farmSize}
@@ -338,7 +340,7 @@ export function WeatherAdvisoryPage({ settings, liveWeather }: WeatherAdvisoryPa
 
       {/* Next 7 Days Forecast */}
       <section className="space-y-4">
-        <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white">Next 7 Days Forecast</h3>
+        <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white">{t('weather.forecastTitle')}</h3>
         <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-3">
           {forecastList.map((day, i) => {
             const active = day.id === activeDay.id;

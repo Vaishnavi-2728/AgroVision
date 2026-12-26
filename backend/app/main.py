@@ -6,6 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from prometheus_fastapi_instrumentator import Instrumentator
 
 from app.ai.disease_model import disease_classifier
 from app.ai.vector_store import vector_store
@@ -75,12 +76,71 @@ app.add_middleware(
     expose_headers=["X-Total-Count", "X-Page", "X-Limit", "X-Total-Pages"],
 )
 
-# Serve uploaded plant images safely
-app.mount(
-    "/uploads",
-    StaticFiles(directory=str(settings.upload_path)),
-    name="uploads",
-)
+from typing import Any
+
+from fastapi import Depends, HTTPException
+from fastapi.responses import FileResponse
+
+from app.config.database import get_database
+from app.models.analysis import ANALYSES_COLLECTION
+from app.models.chat import CHAT_HISTORY_COLLECTION
+from app.models.crop_monitoring import MONITORING_RECORDS_COLLECTION
+from app.utils.auth import get_current_user_id
+
+@app.get("/uploads/{filename}", tags=["Uploads"])
+def get_uploaded_file(
+    filename: str,
+    current_user_id: str = Depends(get_current_user_id),
+    db: Any = Depends(get_database),
+):
+    """Serve an uploaded plant image only to its owning authenticated user."""
+    from pathlib import Path
+
+    if not filename or Path(filename).name != filename or ".." in filename:
+        raise HTTPException(status_code=404, detail="File not found.")
+
+    image_ref = f"/uploads/{filename}"
+    owns_analysis = db[ANALYSES_COLLECTION].find_one(
+        {
+            "uploaded_image_path": image_ref,
+            "$or": [{"user_id": current_user_id}, {"farmer_id": current_user_id}],
+        },
+        {"_id": 1},
+    )
+    owns_monitoring = (
+        None
+        if owns_analysis
+        else db[MONITORING_RECORDS_COLLECTION].find_one(
+            {
+                "$or": [
+                    {"image_url": image_ref},
+                    {"uploaded_image_path": image_ref},
+                ],
+                "user_id": current_user_id,
+            },
+            {"_id": 1},
+        )
+    )
+    owns_chat = (
+        None
+        if (owns_analysis or owns_monitoring)
+        else db[CHAT_HISTORY_COLLECTION].find_one(
+            {
+                "image_path": image_ref,
+                "$or": [{"user_id": current_user_id}, {"farmer_id": current_user_id}],
+            },
+            {"_id": 1},
+        )
+    )
+
+    if not (owns_analysis or owns_monitoring or owns_chat):
+        raise HTTPException(status_code=404, detail="File not found.")
+
+    file_path = settings.upload_path / filename
+    if not file_path.is_file():
+        raise HTTPException(status_code=404, detail="File not found.")
+
+    return FileResponse(path=str(file_path))
 
 # Global consistent JSON error handlers
 @app.exception_handler(HTTPException)
@@ -127,6 +187,9 @@ async def generic_exception_handler(_request: Request, exc: Exception):
 
 
 # Register modular routers
+from app.routes import auth_routes, crop_calendar_routes
+
+app.include_router(auth_routes.router)
 app.include_router(disease_routes.router)
 app.include_router(assistant_routes.router)
 app.include_router(weather_routes.router)
@@ -135,6 +198,57 @@ app.include_router(history_routes.router)
 app.include_router(preferences_routes.router)
 app.include_router(hybrid_disease_routes.router)
 app.include_router(crop_monitoring_routes.router)
+app.include_router(crop_calendar_routes.router)
+
+# Prometheus HTTP metrics instrumentation (/metrics)
+def _install_prometheus_router_compat() -> None:
+    """Support FastAPI >=0.168 _IncludedRouter objects that lack .path."""
+    from prometheus_fastapi_instrumentator import routing as prom_routing
+    from starlette.routing import Match
+
+    def _compat_get_route_name(scope, routes, route_name=None):
+        matched_route = scope.get("route")
+        matched_path = getattr(matched_route, "path", None)
+        if matched_path:
+            return matched_path
+        for route in routes:
+            if not hasattr(route, "path"):
+                orig_router = getattr(route, "original_router", None)
+                sub_routes = getattr(orig_router, "routes", None)
+                if sub_routes:
+                    found = _compat_get_route_name(scope, sub_routes, route_name)
+                    if found is not None:
+                        return found
+                continue
+            match, child_scope = route.matches(scope)
+            if match == Match.FULL:
+                route_path = route.path
+                child_routes = getattr(route, "routes", None)
+                if child_routes:
+                    merged_scope = {**scope, **child_scope}
+                    child_name = _compat_get_route_name(merged_scope, child_routes, route_path)
+                    return f"{route_path}{child_name}" if child_name else None
+                return route_path
+            if match == Match.PARTIAL and route_name is None:
+                route_name = route.path
+        return None
+
+    prom_routing._get_route_name = _compat_get_route_name
+
+
+_install_prometheus_router_compat()
+
+Instrumentator(
+    should_group_status_codes=False,
+    should_ignore_untemplated=True,
+    should_instrument_requests_inprogress=True,
+    excluded_handlers=["/metrics"],
+).instrument(app).expose(
+    app,
+    endpoint="/metrics",
+    include_in_schema=False,
+    tags=["Monitoring"],
+)
 
 @app.get("/", tags=["Health"])
 def root():

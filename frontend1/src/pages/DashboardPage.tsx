@@ -22,6 +22,7 @@ import { ASSETS, NAV_TRANSLATIONS, WEEKLY_FORECAST } from '../data/seedData';
 import { AnimatedNumber } from '../components/AnimatedNumber';
 import { StatusLabel } from '../components/StatusLabel';
 import { CropImage } from '../components/CropImage';
+import { useTranslation } from '../i18n/LanguageContext';
 
 interface DashboardPageProps {
   records: AnalysisRecord[];
@@ -86,6 +87,7 @@ export function DashboardPage({
   onNavigate,
   onInspectRecord,
 }: DashboardPageProps) {
+  const { t: tr } = useTranslation();
   const t = NAV_TRANSLATIONS[settings.language];
   const today = WEEKLY_FORECAST[0];
 
@@ -151,10 +153,10 @@ export function DashboardPage({
               Crop Health Intelligence · {settings.location}
             </div>
             <h2 className="font-display text-3xl sm:text-4xl lg:text-[42px] font-bold text-white leading-[1.1] tracking-tight text-balance">
-              {t.welcomeTitle}
+              {tr('dashboard.welcomeTitle', { name: settings.fullName || tr('nav.farmerRole') })}
             </h2>
             <p className="mt-3 text-sm sm:text-[15px] text-emerald-50/90 leading-relaxed max-w-xl">
-              {t.welcomeSubtitle}
+              {tr('dashboard.welcomeSubtitle')}
             </p>
 
             <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -185,13 +187,13 @@ export function DashboardPage({
           {/* Right Compact Snapshot Overlay inside Hero */}
           <div className="hidden lg:grid grid-cols-2 gap-3 shrink-0 bg-black/25 backdrop-blur-md border border-white/15 rounded-2xl p-4 min-w-[260px]">
             <div>
-              <div className="text-[11px] font-medium text-emerald-200/85">Active Plots</div>
+              <div className="text-[11px] font-medium text-emerald-200/85">{tr('dashboard.activePlots')}</div>
               <div className="font-display text-2xl font-bold text-white mt-0.5 font-mono-num">4</div>
-              <div className="text-[11px] text-emerald-100/75">{settings.farmSize}</div>
+              <div className="text-[11px] text-emerald-100/75">{settings.farmSize || '—'}</div>
             </div>
             <div>
-              <div className="text-[11px] font-medium text-emerald-200/85">Today&apos;s Spray</div>
-              <div className="font-display text-2xl font-bold text-emerald-300 mt-0.5">Optimal</div>
+              <div className="text-[11px] font-medium text-emerald-200/85">{tr('weather.sprayAdvisory')}</div>
+              <div className="font-display text-2xl font-bold text-emerald-300 mt-0.5">{today.sprayRating}</div>
               <div className="text-[11px] text-emerald-100/75">06:30 – 09:30 AM</div>
             </div>
             <div className="col-span-2 pt-2.5 border-t border-white/15 flex items-center justify-between text-xs text-emerald-100">
@@ -213,10 +215,12 @@ export function DashboardPage({
           </div>
           <div className="min-w-0">
             <div className="text-sm font-semibold text-amber-950 dark:text-amber-200">
-              Weather Alert: High Humidity &amp; Fungal Risk
+              {tr('dashboard.weatherAlertsTitle')}
             </div>
             <p className="text-xs sm:text-[13px] text-amber-900/80 dark:text-slate-300 mt-0.5 leading-relaxed">
-              Humidity in {settings.location} is forecast to reach 84% tonight. Inspect Rice and Tomato leaves for early blight or blast spots.
+              {settings.location
+                ? `${settings.location}: ${today.humidity}% ${tr('dashboard.humidity')}`
+                : tr('dashboard.weatherMissingLocation')}
             </p>
           </div>
         </div>
@@ -224,7 +228,7 @@ export function DashboardPage({
           onClick={() => onNavigate('weather')}
           className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-100 hover:bg-amber-200/80 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 border border-amber-300/80 dark:border-amber-400/30 text-amber-900 dark:text-amber-200 text-xs font-semibold transition-all duration-200 shrink-0 self-start sm:self-center whitespace-nowrap"
         >
-          View Advisory
+          {tr('dashboard.openWeatherBtn')}
           <ArrowRight className="w-3.5 h-3.5" />
         </button>
       </section>
@@ -237,7 +241,7 @@ export function DashboardPage({
         >
           <div className="flex items-start justify-between gap-3">
             <div>
-              <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">Total Analyses</div>
+              <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">{tr('dashboard.totalAnalyses')}</div>
               <div className="mt-1.5 font-display text-3xl font-bold text-slate-900 dark:text-white leading-none">
                 <AnimatedNumber value={totalCount} />
               </div>
@@ -249,7 +253,7 @@ export function DashboardPage({
           <div className="flex items-center justify-between text-xs">
             <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-semibold">
               <TrendingUp className="w-3.5 h-3.5" />
-              Active tracking
+              {tr('dashboard.totalAnalysesSub')}
             </span>
             <svg viewBox="0 0 64 20" className="w-16 h-5 text-emerald-500" aria-hidden="true">
               <path d="M2,16 L14,13 L26,14 L38,8 L50,10 L62,4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
@@ -263,7 +267,7 @@ export function DashboardPage({
         >
           <div className="flex items-start justify-between gap-3">
             <div>
-              <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">Healthy Plants</div>
+              <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">{tr('dashboard.healthyPlants')}</div>
               <div className="mt-1.5 font-display text-3xl font-bold text-emerald-600 dark:text-emerald-400 leading-none">
                 <AnimatedNumber value={healthyCount} />
               </div>
@@ -274,7 +278,7 @@ export function DashboardPage({
           </div>
           <div className="space-y-1.5">
             <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span>Canopy health</span>
+              <span>{tr('dashboard.healthyPlantsSub')}</span>
               <span className="font-mono-num font-semibold text-emerald-700 dark:text-emerald-400">{healthyPct}%</span>
             </div>
             <div className="h-1.5 rounded-full bg-slate-100 dark:bg-white/[0.06] overflow-hidden">
@@ -289,7 +293,7 @@ export function DashboardPage({
         >
           <div className="flex items-start justify-between gap-3">
             <div>
-              <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">Disease Detections</div>
+              <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">{tr('dashboard.diseaseDetections')}</div>
               <div className="mt-1.5 font-display text-3xl font-bold text-rose-600 dark:text-rose-400 leading-none">
                 <AnimatedNumber value={diseaseCount} />
               </div>
@@ -300,7 +304,7 @@ export function DashboardPage({
           </div>
           <div className="space-y-1.5">
             <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span>Action needed</span>
+              <span>{tr('dashboard.diseaseDetectionsSub')}</span>
               <span className="font-mono-num font-semibold text-rose-600 dark:text-rose-400">{diseasePct}%</span>
             </div>
             <div className="h-1.5 rounded-full bg-slate-100 dark:bg-white/[0.06] overflow-hidden">
@@ -315,9 +319,9 @@ export function DashboardPage({
         >
           <div className="flex items-start justify-between gap-3">
             <div>
-              <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">Fungal Risk Tonight</div>
+              <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">{tr('dashboard.weatherAlertsTitle')}</div>
               <div className="mt-1.5 font-display text-3xl font-bold text-amber-600 dark:text-amber-400 leading-none">
-                <AnimatedNumber value={84} suffix="%" />
+                <AnimatedNumber value={today.humidity} suffix="%" />
               </div>
             </div>
             <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-500/12 flex items-center justify-center text-amber-600 dark:text-amber-400">
@@ -326,8 +330,8 @@ export function DashboardPage({
           </div>
           <div className="space-y-1.5">
             <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span>Peak humidity 00h</span>
-              <span className="font-semibold text-amber-700 dark:text-amber-400">High</span>
+              <span>{tr('dashboard.humidity')}</span>
+              <span className="font-semibold text-amber-700 dark:text-amber-400">{tr('common.severityHigh')}</span>
             </div>
             <div className="h-1.5 rounded-full bg-slate-100 dark:bg-white/[0.06] overflow-hidden">
               <div className="h-full bg-amber-500 rounded-full animate-bar-grow" style={{ width: '84%' }} />
@@ -341,17 +345,17 @@ export function DashboardPage({
         <div className="flex items-center justify-between gap-3">
           <div>
             <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-              Active Field Plots
+              {tr('dashboard.activePlotsSection')}
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Tap any plot to launch a quick disease inspection scan.
+              {tr('dashboard.activePlotsSub')}
             </p>
           </div>
           <button
             onClick={() => onNavigate('detection')}
             className="text-xs font-semibold text-emerald-700 hover:text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1 whitespace-nowrap"
           >
-            New Scan
+            {tr('dashboard.startFirstScan')}
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -416,13 +420,13 @@ export function DashboardPage({
         <div className="animate-card-rise stagger-4 xl:col-span-8 surface-card rounded-2xl flex flex-col overflow-hidden">
           <div className="px-6 py-4 border-b border-slate-100 dark:border-white/[0.06] flex items-center justify-between gap-4">
             <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
-              Recent Analysis Activity
+              {tr('dashboard.recentActivityTitle')}
             </h3>
             <button
               onClick={() => onNavigate('history')}
               className="text-xs font-semibold text-emerald-700 hover:text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1 transition-colors whitespace-nowrap"
             >
-              View All
+              {tr('dashboard.viewAllHistory')}
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -431,18 +435,18 @@ export function DashboardPage({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-100 dark:border-white/[0.06] text-xs font-semibold text-slate-500 dark:text-slate-400 bg-slate-50/70 dark:bg-white/[0.02]">
-                  <th className="py-3 px-6">Crop</th>
-                  <th className="py-3 px-4">Finding</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4 hidden sm:table-cell">Confidence</th>
-                  <th className="py-3 px-6 text-right">Date</th>
+                  <th className="py-3 px-6">{tr('common.crop')}</th>
+                  <th className="py-3 px-4">{tr('detection.detectedDisease')}</th>
+                  <th className="py-3 px-4">{tr('common.status')}</th>
+                  <th className="py-3 px-4 hidden sm:table-cell">{tr('common.confidence')}</th>
+                  <th className="py-3 px-6 text-right">{tr('common.date')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
                 {recentRecords.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="py-12 px-6 text-center text-sm text-slate-500">
-                      No plant scans recorded yet. Upload a leaf photo in Disease Detection to begin.
+                      {tr('dashboard.noAnalysesDesc')}
                     </td>
                   </tr>
                 ) : (
@@ -492,10 +496,10 @@ export function DashboardPage({
           <div>
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
-                Today&apos;s Weather
+                {tr('dashboard.weatherSummaryTitle')}
               </h3>
               <span className="text-xs font-medium text-slate-500 dark:text-slate-400 truncate max-w-[140px]">
-                {settings.location}
+                {settings.location || tr('common.noLocationSet')}
               </span>
             </div>
 
@@ -507,7 +511,7 @@ export function DashboardPage({
                 </div>
                 <div className="mt-2 text-sm text-slate-600 dark:text-slate-300 flex items-center gap-1.5 font-medium">
                   <Sun className="w-4 h-4 text-amber-500" />
-                  {today.condition} · Feels {today.feelsLike}°
+                  {today.condition} · {tr('dashboard.feelsLike', { temp: today.feelsLike })}
                 </div>
               </div>
               <div className="w-14 h-14 rounded-2xl bg-amber-50 dark:bg-amber-500/12 border border-amber-200/80 dark:border-amber-400/20 flex items-center justify-center text-amber-500 dark:text-amber-300">
@@ -541,21 +545,21 @@ export function DashboardPage({
               <div>
                 <div className="flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
                   <Droplets className="w-3 h-3 text-sky-600 dark:text-sky-400" />
-                  Humidity
+                  {tr('dashboard.humidity')}
                 </div>
                 <div className="mt-1 font-mono-num text-sm font-bold text-slate-900 dark:text-white">{today.humidity}%</div>
               </div>
               <div>
                 <div className="flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
                   <Wind className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                  Wind
+                  {tr('dashboard.wind')}
                 </div>
                 <div className="mt-1 font-mono-num text-sm font-bold text-slate-900 dark:text-white">{today.windKmh} km/h</div>
               </div>
               <div>
                 <div className="flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
                   <CloudSun className="w-3 h-3 text-amber-500 dark:text-amber-400" />
-                  Rain
+                  {tr('dashboard.rainProb')}
                 </div>
                 <div className="mt-1 font-mono-num text-sm font-bold text-slate-900 dark:text-white">{today.rainProb}%</div>
               </div>
@@ -566,7 +570,7 @@ export function DashboardPage({
             onClick={() => onNavigate('weather')}
             className="mt-5 w-full py-2.5 px-4 rounded-xl bg-emerald-50 hover:bg-emerald-100/80 dark:bg-white/[0.04] dark:hover:bg-white/[0.08] border border-emerald-200/80 dark:border-white/[0.08] text-sm font-semibold text-emerald-900 dark:text-slate-200 transition-colors flex items-center justify-center gap-2"
           >
-            Open 7-Day Forecast
+            {tr('dashboard.openWeatherBtn')}
             <ArrowRight className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
           </button>
         </div>
@@ -579,12 +583,12 @@ export function DashboardPage({
           <div>
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
-                Crop Health Breakdown
+                {tr('dashboard.totalAnalyses')}
               </h3>
               <Sprout className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Distribution of all scanned plant specimens this season.
+              {tr('dashboard.totalAnalysesSub')}
             </p>
           </div>
 
@@ -635,7 +639,7 @@ export function DashboardPage({
               <div className="flex items-center justify-between text-sm">
                 <span className="inline-flex items-center gap-2 text-slate-700 dark:text-slate-300 font-medium">
                   <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                  Healthy
+                  {tr('common.healthy')}
                 </span>
                 <span className="font-mono-num font-bold text-slate-900 dark:text-white">
                   {healthyCount} <span className="text-slate-400 font-normal">({healthyPct}%)</span>
@@ -644,7 +648,7 @@ export function DashboardPage({
               <div className="flex items-center justify-between text-sm">
                 <span className="inline-flex items-center gap-2 text-slate-700 dark:text-slate-300 font-medium">
                   <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
-                  Diseased
+                  {tr('common.diseased')}
                 </span>
                 <span className="font-mono-num font-bold text-slate-900 dark:text-white">
                   {diseaseCount} <span className="text-slate-400 font-normal">({diseasePct}%)</span>
@@ -653,7 +657,7 @@ export function DashboardPage({
               <div className="flex items-center justify-between text-sm">
                 <span className="inline-flex items-center gap-2 text-slate-700 dark:text-slate-300 font-medium">
                   <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-                  Uncertain
+                  {tr('common.uncertain')}
                 </span>
                 <span className="font-mono-num font-bold text-slate-900 dark:text-white">
                   {uncertainCount} <span className="text-slate-400 font-normal">({uncertainPct}%)</span>
@@ -666,7 +670,7 @@ export function DashboardPage({
             onClick={() => onNavigate('reports')}
             className="text-xs font-semibold text-emerald-700 hover:text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1 self-start"
           >
-            Download Seasonal Summary PDF
+            {tr('dashboard.quickReportsDesc')}
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>

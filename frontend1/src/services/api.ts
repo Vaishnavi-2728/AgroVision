@@ -11,21 +11,119 @@ export const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
 ).replace(/\/$/, '');
 
-export function getClientFarmerId(): string {
-  const key = 'agrovision_farmer_id';
+const ACCESS_TOKEN_KEY = 'agrovision_access_token';
+
+export function getAccessToken(): string | null {
   try {
-    let id = localStorage.getItem(key);
-    if (!id) {
-      id =
-        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-          ? `farmer-${crypto.randomUUID()}`
-          : `farmer-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      localStorage.setItem(key, id);
-    }
-    return id;
+    return localStorage.getItem(ACCESS_TOKEN_KEY);
   } catch {
-    return 'farmer-default-001';
+    return null;
   }
+}
+
+export function setAccessToken(token: string): void {
+  try {
+    localStorage.setItem(ACCESS_TOKEN_KEY, token);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function clearAccessToken(): void {
+  try {
+    localStorage.removeItem(ACCESS_TOKEN_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function authHeaders(extra?: Record<string, string>): Record<string, string> {
+  const token = getAccessToken();
+  return {
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(extra || {}),
+  };
+}
+
+export function withAuthUrl(rawUrl?: string | null): string {
+  if (!rawUrl) return '';
+  const abs = rawUrl.startsWith('http://') || rawUrl.startsWith('https://') || rawUrl.startsWith('data:')
+    ? rawUrl
+    : `${API_BASE_URL}${rawUrl.startsWith('/') ? '' : '/'}${rawUrl}`;
+  const token = getAccessToken();
+  if (!token || abs.startsWith('data:') || abs.includes('token=')) {
+    return abs;
+  }
+  const sep = abs.includes('?') ? '&' : '?';
+  return `${abs}${sep}token=${encodeURIComponent(token)}`;
+}
+
+export interface AuthUserPayload {
+  farmer_id: string;
+  full_name: string;
+  phone_number: string;
+  email: string;
+  farm_location: string;
+  farm_size: string;
+  created_at?: string;
+}
+
+export interface AuthResponsePayload {
+  access_token: string;
+  token_type: string;
+  user: AuthUserPayload;
+}
+
+export async function registerWithBackend(params: {
+  full_name: string;
+  email: string;
+  password: string;
+  phone_number?: string;
+  farm_location?: string;
+  farm_size?: string;
+}): Promise<AuthResponsePayload> {
+  const response = await fetch(`${API_BASE_URL}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response));
+  }
+  const data: AuthResponsePayload = await response.json();
+  if (data.access_token) {
+    setAccessToken(data.access_token);
+  }
+  return data;
+}
+
+export async function loginWithBackend(params: {
+  email: string;
+  password: string;
+}): Promise<AuthResponsePayload> {
+  const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response));
+  }
+  const data: AuthResponsePayload = await response.json();
+  if (data.access_token) {
+    setAccessToken(data.access_token);
+  }
+  return data;
+}
+
+export async function fetchMeFromBackend(): Promise<AuthUserPayload> {
+  const response = await fetch(`${API_BASE_URL}/api/auth/me`, {
+    headers: authHeaders(),
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response));
+  }
+  return response.json();
 }
 
 const CROP_TO_BACKEND: Record<string, string> = {
@@ -100,16 +198,37 @@ function normalizeSeverity(raw?: string): SeverityLevel {
 
 export function mapBackendAnalysisToRecord(item: any): AnalysisRecord {
   const statusRaw = String(item.status || item.disease_status || 'Uncertain');
-  const status =
-    statusRaw === 'Healthy' || statusRaw === 'Diseased' ? statusRaw : 'Uncertain';
+  const status: AnalysisRecord['status'] =
+    statusRaw === 'Healthy' ||
+    statusRaw === 'Diseased' ||
+    statusRaw === 'Low Confidence' ||
+    statusRaw === 'No Matching Class'
+      ? statusRaw
+      : item.uncertain
+        ? 'Low Confidence'
+        : 'Uncertain';
   const symptomsText = String(item.symptoms || item.visible_symptoms || '').trim();
   const causesText = String(item.causes || item.possible_causes || '').trim();
   const preventiveText = String(item.preventive || item.preventive_measures || '').trim();
   const actionsText = String(item.actions || item.recommended_actions || '').trim();
   const rawImage = String(item.image || item.uploaded_image_path || '');
   const resolvedImage = rawImage.startsWith('/uploads/')
-    ? `${API_BASE_URL}${rawImage}`
+    ? withAuthUrl(rawImage)
     : rawImage;
+
+  const rawTop = Array.isArray(item.top_predictions) ? item.top_predictions.slice(0, 3) : [];
+  const topPredictions = rawTop.map((tp: any) => ({
+    label: String(tp.label || ''),
+    display_name: tp.display_name || tp.label || '',
+    confidence_score: Number(tp.confidence_score ?? 0),
+  }));
+
+  const confidenceWarning = String(
+    item.confidence_warning ||
+      (status === 'Low Confidence' || item.uncertain
+        ? 'Low confidence – Please upload a clearer image for better results. Visual verification is recommended.'
+        : '')
+  );
 
   return {
     id: String(item.id || item.analysis_id),
@@ -118,7 +237,7 @@ export function mapBackendAnalysisToRecord(item: any): AnalysisRecord {
     diseaseName: String(item.disease || item.detected_disease || 'Unknown Condition'),
     scientificName: String(item.raw_label || item.model_used || 'Sarox AgriDetector'),
     status,
-    confidence: Number(item.confidence ?? Math.round((item.confidence_score || 0) * 100)),
+    confidence: Number(item.confidence ?? Math.round((item.confidence_score || 0) * 1000) / 10),
     severity: status === 'Healthy' ? 'None' : normalizeSeverity(item.severity),
     date: String(item.date || new Date().toISOString().slice(0, 10)).slice(0, 10),
     time: item.created_at
@@ -132,6 +251,9 @@ export function mapBackendAnalysisToRecord(item: any): AnalysisRecord {
     organicTreatments: preventiveText ? [preventiveText] : [],
     chemicalTreatments: actionsText ? [actionsText] : [],
     prevention: preventiveText ? [preventiveText] : [],
+    uncertain: Boolean(item.uncertain),
+    confidenceWarning,
+    topPredictions,
   };
 }
 
@@ -140,6 +262,7 @@ export async function analyzePlantWithBackend(params: {
   sampleAssetPath?: string;
   cropType: string;
   plantPart: string;
+  modelId?: string;
 }): Promise<AnalysisRecord> {
   const sourceUrl = params.sampleAssetPath || params.imageDataUrl;
   if (!sourceUrl) {
@@ -156,13 +279,19 @@ export async function analyzePlantWithBackend(params: {
     type: blob.type === 'image/png' ? 'image/png' : 'image/jpeg',
   });
 
+  const useHybrid = (params.modelId || '').toLowerCase().includes('hybrid');
   const formData = new FormData();
   formData.append('image', file);
   formData.append('crop', CROP_TO_BACKEND[params.cropType] || 'Rice');
   formData.append('plant_part', PART_TO_BACKEND[params.plantPart] || 'Leaf');
 
-  const response = await fetch(`${API_BASE_URL}/api/disease-detection/analyze`, {
+  const endpoint = useHybrid
+    ? `${API_BASE_URL}/api/disease-hybrid/analyze`
+    : `${API_BASE_URL}/api/disease-detection/analyze`;
+
+  const response = await fetch(endpoint, {
     method: 'POST',
+    headers: authHeaders(),
     body: formData,
   });
 
@@ -175,7 +304,9 @@ export async function analyzePlantWithBackend(params: {
 }
 
 export async function fetchAnalysisHistoryFromBackend(): Promise<AnalysisRecord[]> {
-  const response = await fetch(`${API_BASE_URL}/api/history`);
+  const response = await fetch(`${API_BASE_URL}/api/history`, {
+    headers: authHeaders(),
+  });
   if (!response.ok) {
     throw new Error(await parseErrorMessage(response));
   }
@@ -186,6 +317,7 @@ export async function fetchAnalysisHistoryFromBackend(): Promise<AnalysisRecord[
 export async function deleteAnalysisFromBackend(id: string): Promise<void> {
   const response = await fetch(`${API_BASE_URL}/api/history/${encodeURIComponent(id)}`, {
     method: 'DELETE',
+    headers: authHeaders(),
   });
   if (!response.ok && response.status !== 404) {
     throw new Error(await parseErrorMessage(response));
@@ -215,7 +347,7 @@ export async function sendAssistantMessageToBackend(params: {
 
     const response = await fetch(`${API_BASE_URL}/api/assistant/chat/multimodal`, {
       method: 'POST',
-      headers: { 'X-Farmer-Id': getClientFarmerId() },
+      headers: authHeaders(),
       body: formData,
     });
     if (!response.ok) {
@@ -226,10 +358,9 @@ export async function sendAssistantMessageToBackend(params: {
 
   const response = await fetch(`${API_BASE_URL}/api/assistant/chat`, {
     method: 'POST',
-    headers: {
+    headers: authHeaders({
       'Content-Type': 'application/json',
-      'X-Farmer-Id': getClientFarmerId(),
-    },
+    }),
     body: JSON.stringify({
       message: params.message,
       language: LANG_TO_BACKEND[params.language] || 'en',
@@ -250,7 +381,7 @@ export async function sendAssistantMessageToBackend(params: {
 
 export async function fetchChatSessionsFromBackend(): Promise<ChatSession[]> {
   const response = await fetch(`${API_BASE_URL}/api/assistant/sessions`, {
-    headers: { 'X-Farmer-Id': getClientFarmerId() },
+    headers: authHeaders(),
   });
   if (!response.ok) {
     throw new Error(await parseErrorMessage(response));
@@ -275,7 +406,7 @@ export async function fetchChatSessionsFromBackend(): Promise<ChatSession[]> {
 export async function deleteChatSessionFromBackend(id: string): Promise<void> {
   const response = await fetch(
     `${API_BASE_URL}/api/assistant/sessions/${encodeURIComponent(id)}`,
-    { method: 'DELETE', headers: { 'X-Farmer-Id': getClientFarmerId() } }
+    { method: 'DELETE', headers: authHeaders() }
   );
   if (!response.ok && response.status !== 404) {
     throw new Error(await parseErrorMessage(response));
@@ -393,7 +524,7 @@ export async function generateBackendReportPdf(params: {
 
   const response = await fetch(`${API_BASE_URL}/api/reports/generate`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({
       crop: mappedCrop,
       report_type: mappedType,
@@ -408,13 +539,13 @@ export async function generateBackendReportPdf(params: {
   const reportId = String(data.reportId || data.report_id);
   return {
     reportId,
-    downloadUrl: `${API_BASE_URL}/api/reports/${encodeURIComponent(reportId)}/download`,
+    downloadUrl: withAuthUrl(`${API_BASE_URL}/api/reports/${encodeURIComponent(reportId)}/download`),
   };
 }
 
 export async function fetchUserPreferencesFromBackend(): Promise<FarmerSettings> {
   const response = await fetch(`${API_BASE_URL}/api/user/preferences`, {
-    headers: { 'X-Farmer-Id': getClientFarmerId() },
+    headers: authHeaders(),
   });
   if (!response.ok) {
     throw new Error(await parseErrorMessage(response));
@@ -439,10 +570,9 @@ export async function saveUserPreferencesToBackend(
 ): Promise<FarmerSettings> {
   const response = await fetch(`${API_BASE_URL}/api/user/preferences`, {
     method: 'PUT',
-    headers: {
+    headers: authHeaders({
       'Content-Type': 'application/json',
-      'X-Farmer-Id': getClientFarmerId(),
-    },
+    }),
     body: JSON.stringify({
       name: settings.fullName,
       phone: settings.phone,
@@ -470,7 +600,7 @@ export async function changePasswordInBackend(
 ): Promise<void> {
   const response = await fetch(`${API_BASE_URL}/api/user/change-password`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({
       current_password: currentPassword,
       new_password: newPassword,
@@ -482,5 +612,9 @@ export async function changePasswordInBackend(
 }
 
 export async function logoutInBackend(): Promise<void> {
-  await fetch(`${API_BASE_URL}/api/auth/logout`, { method: 'POST' }).catch(() => {});
+  await fetch(`${API_BASE_URL}/api/auth/logout`, {
+    method: 'POST',
+    headers: authHeaders(),
+  }).catch(() => {});
+  clearAccessToken();
 }

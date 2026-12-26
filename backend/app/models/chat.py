@@ -22,6 +22,7 @@ def build_chat_document(
     return {
         "conversation_id": conversation_id,
         "farmer_id": farmer_id,
+        "user_id": farmer_id,
         "title": (title or user_message[:40]).strip(),
         "user_message": user_message.strip(),
         "ai_response": ai_response.strip(),

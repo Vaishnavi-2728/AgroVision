@@ -6,6 +6,7 @@ import { StatusLabel } from '../components/StatusLabel';
 import { CropImage } from '../components/CropImage';
 import { AnimatedNumber } from '../components/AnimatedNumber';
 import { generateBackendReportPdf } from '../services/api';
+import { useTranslation } from '../i18n/LanguageContext';
 
 interface ReportsPageProps {
   records: AnalysisRecord[];
@@ -22,6 +23,7 @@ export function ReportsPage({
   onSelectRecordId,
   onNotify,
 }: ReportsPageProps) {
+  const { t } = useTranslation();
   const [cropFilter, setCropFilter] = useState('All Crops');
   const [reportType, setReportType] = useState('Plant Disease Detection Report');
   const [dateRange, setDateRange] = useState('This Season (2026)');
@@ -78,7 +80,7 @@ export function ReportsPage({
             <FileText className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-xs font-medium text-slate-500">Available Reports</div>
+            <div className="text-xs font-medium text-slate-500">{t('reports.totalIncluded')}</div>
             <div className="font-display text-2xl font-bold text-slate-900 dark:text-white leading-tight">
               <AnimatedNumber value={records.length} />
             </div>
@@ -89,7 +91,7 @@ export function ReportsPage({
             <CheckCircle2 className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-xs font-medium text-slate-500">Healthy Findings</div>
+            <div className="text-xs font-medium text-slate-500">{t('reports.healthyCount')}</div>
             <div className="font-display text-2xl font-bold text-emerald-600 dark:text-emerald-400 leading-tight">
               <AnimatedNumber value={healthyCount} />
             </div>
@@ -100,7 +102,7 @@ export function ReportsPage({
             <AlertTriangle className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-xs font-medium text-slate-500">Disease Alerts</div>
+            <div className="text-xs font-medium text-slate-500">{t('reports.diseasedCount')}</div>
             <div className="font-display text-2xl font-bold text-rose-600 dark:text-rose-400 leading-tight">
               <AnimatedNumber value={diseaseCount} />
             </div>
@@ -111,7 +113,7 @@ export function ReportsPage({
             <BarChart3 className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-xs font-medium text-slate-500">Avg Confidence</div>
+            <div className="text-xs font-medium text-slate-500">{t('common.confidence')}</div>
             <div className="font-display text-2xl font-bold text-slate-900 dark:text-white leading-tight">
               <AnimatedNumber value={avgConfidence} suffix="%" />
             </div>
@@ -123,9 +125,9 @@ export function ReportsPage({
       <section className="no-print surface-card rounded-2xl p-5 sm:p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">Generate &amp; Export Report</h2>
+            <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">{t('reports.generateTitle')}</h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Select a crop and analysis record to preview and print as a formatted PDF.
+              {t('reports.subtitle')}
             </p>
           </div>
           <button
@@ -134,7 +136,7 @@ export function ReportsPage({
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-emerald-400 text-white font-semibold text-sm transition-colors shadow-sm shrink-0 self-start sm:self-auto"
           >
             <Printer className="w-4 h-4" />
-            {downloadingPdf ? 'Generating PDF...' : 'Export / Print PDF'}
+            {downloadingPdf ? t('reports.generatingPdf') : t('reports.downloadPdfBtn')}
           </button>
         </div>
 
@@ -142,10 +144,10 @@ export function ReportsPage({
           <select
             value={cropFilter}
             onChange={(e) => setCropFilter(e.target.value)}
-            aria-label="Select crop"
+            aria-label={t('reports.cropSelect')}
             className="w-full bg-slate-50 dark:bg-[#090F13] border border-slate-200 dark:border-white/[0.1] rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50"
           >
-            <option value="All Crops">All Crops</option>
+            <option value="All Crops">{t('common.allCrops')}</option>
             {CROP_TYPES.map((crop) => (
               <option key={crop} value={crop}>
                 {crop}
@@ -155,22 +157,22 @@ export function ReportsPage({
           <select
             value={reportType}
             onChange={(e) => setReportType(e.target.value)}
-            aria-label="Report type"
+            aria-label={t('reports.typeSelect')}
             className="w-full bg-slate-50 dark:bg-[#090F13] border border-slate-200 dark:border-white/[0.1] rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50"
           >
-            <option value="Plant Disease Detection Report">1. Plant Disease Detection Report</option>
-            <option value="Treatment & Spray Protocol">2. Treatment &amp; Spray Protocol</option>
-            <option value="Seasonal Crop Health Audit">3. Seasonal Crop Health Audit</option>
+            <option value="Plant Disease Detection Report">1. {t('reports.typeDisease')}</option>
+            <option value="Treatment & Spray Protocol">2. {t('reports.typeCrop')}</option>
+            <option value="Seasonal Crop Health Audit">3. {t('reports.typeComplete')}</option>
           </select>
           <select
             value={dateRange}
             onChange={(e) => setDateRange(e.target.value)}
-            aria-label="Date range"
+            aria-label={t('reports.dateRange')}
             className="w-full bg-slate-50 dark:bg-[#090F13] border border-slate-200 dark:border-white/[0.1] rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50"
           >
-            <option value="This Season (2026)">This Season (2026)</option>
-            <option value="Last 30 Days">Last 30 Days</option>
-            <option value="Last 7 Days">Last 7 Days</option>
+            <option value="This Season (2026)">{t('reports.rangeAll')}</option>
+            <option value="Last 30 Days">{t('reports.range30')}</option>
+            <option value="Last 7 Days">{t('reports.range7')}</option>
           </select>
         </div>
       </section>
@@ -180,7 +182,7 @@ export function ReportsPage({
         <aside className="no-print xl:col-span-3 surface-card rounded-2xl overflow-hidden">
           <div className="px-4 py-3.5 border-b border-slate-100 dark:border-white/[0.06]">
             <h3 className="font-display text-sm font-bold text-slate-900 dark:text-white">
-              Report Library ({filteredRecords.length})
+              {t('reports.previewTitle')} ({filteredRecords.length})
             </h3>
           </div>
           <div className="divide-y divide-slate-100 dark:divide-white/[0.05] max-h-[600px] overflow-y-auto">
@@ -220,7 +222,8 @@ export function ReportsPage({
           {!activeRecord ? (
             <div className="surface-card rounded-2xl p-12 text-center">
               <FileText className="w-8 h-8 text-slate-400 mx-auto mb-3" />
-              <div className="text-sm text-slate-600 dark:text-slate-300">No analysis records match this crop filter yet.</div>
+              <div className="text-sm font-semibold text-slate-700 dark:text-slate-200">{t('reports.emptyTitle')}</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">{t('reports.emptyDesc')}</div>
             </div>
           ) : (
             <article className="print-report-sheet surface-card rounded-2xl p-6 sm:p-9 space-y-7 animate-card-rise stagger-1">
@@ -260,15 +263,15 @@ export function ReportsPage({
 
                 <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="p-4 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/[0.07]">
-                    <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Crop Details</div>
+                    <div className="text-xs font-medium text-slate-500 dark:text-slate-400">{t('detection.identifiedCrop')}</div>
                     <div className="mt-1.5 font-display text-lg font-bold text-slate-900 dark:text-white">
                       {activeRecord.cropName} ({activeRecord.plantPart})
                     </div>
-                    <div className="text-xs text-slate-500 mt-0.5">Model: {activeRecord.modelUsed}</div>
+                    <div className="text-xs text-slate-500 mt-0.5">{activeRecord.modelUsed}</div>
                   </div>
 
                   <div className="p-4 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/[0.07]">
-                    <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Detected Condition</div>
+                    <div className="text-xs font-medium text-slate-500 dark:text-slate-400">{t('detection.detectedDisease')}</div>
                     <div className="mt-1.5 font-display text-lg font-bold text-slate-900 dark:text-white">
                       {activeRecord.diseaseName}
                     </div>
@@ -278,32 +281,32 @@ export function ReportsPage({
                   </div>
 
                   <div className="p-4 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/[0.07]">
-                    <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Confidence Score</div>
+                    <div className="text-xs font-medium text-slate-500 dark:text-slate-400">{t('detection.confidenceScore')}</div>
                     <div className="mt-1.5 font-mono-num text-2xl font-bold text-emerald-700 dark:text-emerald-400">
                       {activeRecord.confidence}%
                     </div>
-                    <div className="text-xs text-slate-500 mt-0.5">Severity: {activeRecord.severity}</div>
+                    <div className="text-xs text-slate-500 mt-0.5">{t('common.severity')}: {activeRecord.severity}</div>
                   </div>
 
                   <div className="p-4 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/[0.07]">
-                    <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Farmer / Farm</div>
+                    <div className="text-xs font-medium text-slate-500 dark:text-slate-400">{t('reports.farmerName')}</div>
                     <div className="mt-1.5 font-display text-lg font-bold text-slate-900 dark:text-white">
-                      {settings.fullName}
+                      {settings.fullName || t('nav.farmerRole')}
                     </div>
                     <div className="text-xs text-slate-500 mt-0.5">
-                      {settings.location} · {settings.farmSize}
+                      {settings.location || t('common.noLocationSet')} · {settings.farmSize || '—'}
                     </div>
                   </div>
                 </div>
               </div>
 
               <div className="space-y-2.5 pt-4 border-t border-slate-100 dark:border-white/[0.06]">
-                <h4 className="font-display text-base font-bold text-slate-900 dark:text-white">Diagnostic Summary</h4>
+                <h4 className="font-display text-base font-bold text-slate-900 dark:text-white">{t('reports.findingsTitle')}</h4>
                 <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed max-w-4xl">
                   {activeRecord.summary}
                 </p>
                 <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-300 pt-1">
-                  Priority Action: {activeRecord.immediateAction}
+                  {t('detection.recommendedActions')}: {activeRecord.immediateAction}
                 </p>
               </div>
 
@@ -311,7 +314,7 @@ export function ReportsPage({
                 <div>
                   <div className="flex items-center gap-2 text-sm font-bold text-emerald-700 dark:text-emerald-300 mb-3">
                     <Leaf className="w-4 h-4" />
-                    Organic Treatments
+                    {t('detection.preventiveMeasures')}
                   </div>
                   <ul className="space-y-2 text-sm text-slate-700 dark:text-slate-300">
                     {activeRecord.organicTreatments.map((item, i) => (
@@ -323,7 +326,7 @@ export function ReportsPage({
                 <div>
                   <div className="flex items-center gap-2 text-sm font-bold text-amber-700 dark:text-amber-300 mb-3">
                     <FlaskConical className="w-4 h-4" />
-                    Targeted Treatments
+                    {t('detection.recommendedActions')}
                   </div>
                   <ul className="space-y-2 text-sm text-slate-700 dark:text-slate-300">
                     {activeRecord.chemicalTreatments.map((item, i) => (
@@ -335,7 +338,7 @@ export function ReportsPage({
                 <div>
                   <div className="flex items-center gap-2 text-sm font-bold text-sky-700 dark:text-sky-300 mb-3">
                     <ShieldCheck className="w-4 h-4" />
-                    Prevention Protocol
+                    {t('drawer.prevention')}
                   </div>
                   <ul className="space-y-2 text-sm text-slate-700 dark:text-slate-300">
                     {activeRecord.prevention.map((item, i) => (

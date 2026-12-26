@@ -1,9 +1,8 @@
 from typing import Any, List, Optional
 
-from fastapi import APIRouter, Depends, File, Form, Header, UploadFile
+from fastapi import APIRouter, Depends, File, Form, UploadFile
 
 from app.config.database import get_database
-from app.config.settings import resolve_farmer_id
 from app.schemas.chat_schema import ChatRequest, ChatResponse, ChatSessionSummary, LanguageCode
 from app.services.assistant_service import (
     delete_conversation,
@@ -11,6 +10,7 @@ from app.services.assistant_service import (
     list_chat_sessions,
     process_chat_message,
 )
+from app.utils.auth import get_current_user_id
 
 router = APIRouter(tags=["AI Assistant"])
 
@@ -18,13 +18,13 @@ router = APIRouter(tags=["AI Assistant"])
 @router.post("/api/assistant/chat", response_model=ChatResponse)
 def chat_with_assistant(
     payload: ChatRequest,
-    x_farmer_id: Optional[str] = Header(default=None, alias="X-Farmer-Id"),
+    current_user_id: str = Depends(get_current_user_id),
     db: Any = Depends(get_database),
 ):
     """Answer an agricultural question using BGE-M3 + FAISS RAG + Qwen3.8-27B."""
     return process_chat_message(
         db=db,
-        farmer_id=resolve_farmer_id(x_farmer_id),
+        farmer_id=current_user_id,
         payload=payload,
     )
 
@@ -36,7 +36,7 @@ def chat_with_assistant_multimodal(
     conversation_id: Optional[str] = Form(default=None),
     location: str = Form(default=""),
     image: Optional[UploadFile] = File(default=None, description="Optional JPG/PNG plant photo"),
-    x_farmer_id: Optional[str] = Header(default=None, alias="X-Farmer-Id"),
+    current_user_id: str = Depends(get_current_user_id),
     db: Any = Depends(get_database),
 ):
     """Answer a text or image-based agricultural question using Qwen3.8-27B."""
@@ -48,7 +48,7 @@ def chat_with_assistant_multimodal(
     )
     return process_chat_message(
         db=db,
-        farmer_id=resolve_farmer_id(x_farmer_id),
+        farmer_id=current_user_id,
         payload=payload,
         image_upload=image,
     )
@@ -57,23 +57,23 @@ def chat_with_assistant_multimodal(
 @router.get("/api/assistant/sessions", response_model=List[ChatSessionSummary])
 @router.get("/api/assistant/history", response_model=List[ChatSessionSummary])
 def get_assistant_history(
-    x_farmer_id: Optional[str] = Header(default=None, alias="X-Farmer-Id"),
+    current_user_id: str = Depends(get_current_user_id),
     db: Any = Depends(get_database),
 ):
     """List saved AI assistant conversation sessions."""
-    return list_chat_sessions(db=db, farmer_id=resolve_farmer_id(x_farmer_id))
+    return list_chat_sessions(db=db, farmer_id=current_user_id)
 
 
 @router.get("/api/assistant/history/{conversation_id}", response_model=ChatSessionSummary)
 def get_assistant_conversation(
     conversation_id: str,
-    x_farmer_id: Optional[str] = Header(default=None, alias="X-Farmer-Id"),
+    current_user_id: str = Depends(get_current_user_id),
     db: Any = Depends(get_database),
 ):
     """Retrieve messages for a specific conversation."""
     return get_conversation_by_id(
         db=db,
-        farmer_id=resolve_farmer_id(x_farmer_id),
+        farmer_id=current_user_id,
         conversation_id=conversation_id,
     )
 
@@ -82,12 +82,12 @@ def get_assistant_conversation(
 @router.delete("/api/assistant/history/{conversation_id}")
 def delete_assistant_conversation(
     conversation_id: str,
-    x_farmer_id: Optional[str] = Header(default=None, alias="X-Farmer-Id"),
+    current_user_id: str = Depends(get_current_user_id),
     db: Any = Depends(get_database),
 ):
     """Delete a conversation and all of its messages from MongoDB."""
     return delete_conversation(
         db=db,
-        farmer_id=resolve_farmer_id(x_farmer_id),
+        farmer_id=current_user_id,
         conversation_id=conversation_id,
     )

@@ -33,6 +33,7 @@ import {
   deleteChatSessionFromBackend,
   sendAssistantMessageToBackend,
 } from '../services/api';
+import { useTranslation } from '../i18n/LanguageContext';
 
 interface AIAssistantPageProps {
   sessions: ChatSession[];
@@ -293,6 +294,7 @@ export function AIAssistantPage({
   onConsumeQueuedPrompt,
   onNotify,
 }: AIAssistantPageProps) {
+  const { t } = useTranslation();
   const [input, setInput] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
   const [listening, setListening] = useState(false);
@@ -575,10 +577,10 @@ export function AIAssistantPage({
 
             <div>
               <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight leading-[1.08]">
-                {isFreshChat ? 'Meet AgroBot, your AI Field Companion' : activeSession?.title}
+                {isFreshChat ? t('assistant.title') : activeSession?.title}
               </h1>
               <p className="mt-2.5 text-sm sm:text-[15px] text-emerald-50/90 max-w-xl leading-relaxed">
-                Get instant crop disease treatment, humidity-aware spray timing, and balanced fertilizer plans — by typing or speaking in {settings.language}.
+                {t('assistant.subtitle', { language: settings.language })}
               </p>
             </div>
 
@@ -611,7 +613,7 @@ export function AIAssistantPage({
                 className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/12 hover:bg-white/22 backdrop-blur-md border border-white/20 text-white text-xs font-semibold transition-colors"
               >
                 <History className="w-3.5 h-3.5" />
-                History ({sessions.length})
+                {t('assistant.historyTitle')} ({sessions.length})
               </button>
 
               <button
@@ -620,7 +622,7 @@ export function AIAssistantPage({
                 className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-[#022C22] text-xs font-bold transition-colors shadow-lg shadow-emerald-950/20"
               >
                 <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-                New Chat
+                {t('assistant.newChat')}
               </button>
             </div>
           </div>
@@ -958,9 +960,9 @@ export function AIAssistantPage({
           <div className="mb-2.5 px-4 py-2.5 rounded-2xl bg-rose-500 text-white shadow-lg shadow-rose-900/20 flex items-center justify-between text-xs font-semibold">
             <div className="flex items-center gap-2.5">
               <VoiceEqualizer active tone="rose" />
-              Listening in {settings.language}… speak naturally
+              {t('assistant.listening', { language: settings.language })}
             </div>
-            <span className="text-[11px] opacity-90">Release or tap mic to pause</span>
+            <span className="text-[11px] opacity-90">{t('assistant.stopReading')}</span>
           </div>
         )}
 
@@ -979,8 +981,8 @@ export function AIAssistantPage({
                 ? 'bg-rose-500 text-white shadow-md shadow-rose-500/30'
                 : 'bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/12 dark:hover:bg-emerald-500/22 text-emerald-700 dark:text-emerald-300'
             }`}
-            aria-label="Speak your question"
-            title="Voice input"
+            aria-label={t('assistant.voiceInput')}
+            title={t('assistant.voiceInput')}
           >
             <Mic className="w-[18px] h-[18px]" />
           </button>
@@ -989,7 +991,7 @@ export function AIAssistantPage({
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder={`Ask AgroBot about your crops in ${settings.language}…`}
+            placeholder={t('assistant.inputPlaceholder', { language: settings.language })}
             className="flex-1 bg-transparent px-2 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none"
           />
 
@@ -999,14 +1001,14 @@ export function AIAssistantPage({
             className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-200 dark:disabled:bg-white/[0.08] disabled:text-slate-500 text-white font-semibold text-sm transition-all shrink-0 shadow-sm shadow-emerald-700/25"
           >
             <Send className="w-4 h-4" />
-            <span className="hidden sm:inline">Ask AgroBot</span>
+            <span className="hidden sm:inline">{isStreaming ? t('assistant.sending') : t('assistant.sendBtn')}</span>
           </button>
         </form>
       </div>
 
       {/* SLIDE-OVER SEARCHABLE HISTORY DRAWER */}
       {showHistoryDrawer && (
-        <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label="Chat history">
+        <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label={t('assistant.historyTitle')}>
           <div
             className="fixed inset-0 bg-slate-950/45 backdrop-blur-sm"
             onClick={() => setShowHistoryDrawer(false)}
@@ -1015,14 +1017,14 @@ export function AIAssistantPage({
             <div className="p-4 border-b border-slate-100 dark:border-white/[0.06] flex items-center justify-between">
               <div>
                 <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
-                  Saved Conversations
+                  {t('assistant.historyTitle')}
                 </h3>
-                <p className="text-[11px] text-slate-500">{sessions.length} chats stored on this device</p>
+                <p className="text-[11px] text-slate-500">{sessions.length}</p>
               </div>
               <button
                 onClick={() => setShowHistoryDrawer(false)}
                 className="p-2 rounded-xl text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06]"
-                aria-label="Close history"
+                aria-label={t('common.close')}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1035,7 +1037,7 @@ export function AIAssistantPage({
                   type="text"
                   value={historyQuery}
                   onChange={(e) => setHistoryQuery(e.target.value)}
-                  placeholder="Search conversations…"
+                  placeholder={t('common.search')}
                   className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
                 />
               </div>
@@ -1044,7 +1046,7 @@ export function AIAssistantPage({
             <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
               {filteredSessions.length === 0 ? (
                 <div className="py-10 text-center text-xs text-slate-400">
-                  No conversations match your search.
+                  {t('assistant.noSessions')}
                 </div>
               ) : (
                 filteredSessions.map((session) => {

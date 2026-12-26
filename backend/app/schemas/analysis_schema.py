@@ -25,7 +25,7 @@ class AnalysisResponse(BaseModel):
     disease: str
     status: str
     severity: str
-    confidence: int = Field(..., ge=0, le=100)
+    confidence: float = Field(..., ge=0, le=100)
     date: str
     image: str
     symptoms: str
@@ -51,6 +51,7 @@ class AnalysisResponse(BaseModel):
     top_predictions: List[TopPrediction] = Field(default_factory=list)
     possible_conditions: List[TopPrediction] = Field(default_factory=list)
     uncertain: bool = False
+    confidence_warning: str = ""
     prediction_note: str = ""
     created_at: datetime
 

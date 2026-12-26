@@ -290,6 +290,14 @@ def create_crop(db: Any, farmer_id: str, payload: CropCreateRequest) -> Dict[str
         notes=payload.notes,
     )
     db[CROPS_COLLECTION].insert_one(doc)
+    try:
+        from app.services.crop_calendar_service import generate_calendar_for_crop
+
+        if payload.planting_date and payload.field_location:
+            generate_calendar_for_crop(db=db, user_id=farmer_id, crop_id=crop_id)
+    except Exception:
+        # Keep crop registration resilient even if optional calendar generation cannot run yet
+        pass
     return _format_crop(doc)
 
 
@@ -372,6 +380,11 @@ def delete_crop(db: Any, farmer_id: str, crop_id: str) -> Dict[str, Any]:
 
     db[MONITORING_RECORDS_COLLECTION].delete_many(
         {"crop_id": crop_id, "farmer_id": farmer_id}
+    )
+    from app.models.crop_calendar import CROP_CALENDAR_EVENTS_COLLECTION
+
+    db[CROP_CALENDAR_EVENTS_COLLECTION].delete_many(
+        {"crop_id": crop_id, "$or": [{"user_id": farmer_id}, {"farmer_id": farmer_id}]}
     )
     db[CROPS_COLLECTION].delete_one({"crop_id": crop_id, "farmer_id": farmer_id})
     return {

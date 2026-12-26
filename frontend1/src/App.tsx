@@ -10,7 +10,10 @@ import {
   INITIAL_ANALYSIS_RECORDS,
   INITIAL_CHAT_SESSIONS,
   INITIAL_SETTINGS,
+  LANGUAGE_LABELS,
 } from './data/seedData';
+import { LanguageProvider } from './i18n/LanguageContext';
+import { translate } from './i18n/translations';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { Toast, ToastMessage } from './components/Toast';
@@ -18,6 +21,7 @@ import { AnalysisDetailDrawer } from './components/AnalysisDetailDrawer';
 import { DashboardPage } from './pages/DashboardPage';
 import { DiseaseDetectionPage } from './pages/DiseaseDetectionPage';
 import { CropMonitoringPage } from './pages/CropMonitoringPage';
+import { CropCalendarPage } from './pages/CropCalendarPage';
 import { AIAssistantPage } from './pages/AIAssistantPage';
 import { WeatherAdvisoryPage } from './pages/WeatherAdvisoryPage';
 import { ReportsPage } from './pages/ReportsPage';
@@ -27,11 +31,14 @@ import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import {
   BackendWeatherPayload,
+  clearAccessToken,
   deleteAnalysisFromBackend,
   fetchAnalysisHistoryFromBackend,
   fetchChatSessionsFromBackend,
   fetchUserPreferencesFromBackend,
   fetchWeatherAdvisoryFromBackend,
+  getAccessToken,
+  logoutInBackend,
   saveUserPreferencesToBackend,
 } from './services/api';
 
@@ -40,15 +47,36 @@ const STORAGE_KEYS = {
   settings: 'agrovision_settings_v1',
   sessions: 'agrovision_sessions_v1',
   theme: 'agrovision_theme_v1',
+  language: 'agrovision_language_v1',
 };
 
-function loadJson<T>(key: string, fallback: T): T {
+function loadStoredLanguage(): SupportedLanguage {
   try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    return JSON.parse(raw) as T;
+    const raw = localStorage.getItem(STORAGE_KEYS.language) as SupportedLanguage | null;
+    if (raw && raw in LANGUAGE_LABELS) return raw;
   } catch {
-    return fallback;
+    // Ignore storage errors
+  }
+  return 'English';
+}
+
+const EMPTY_SETTINGS: FarmerSettings = {
+  ...INITIAL_SETTINGS,
+  fullName: '',
+  phone: '',
+  email: '',
+  location: '',
+  farmSize: '',
+  language: loadStoredLanguage(),
+};
+
+function clearLegacySharedStorage() {
+  try {
+    localStorage.removeItem(STORAGE_KEYS.records);
+    localStorage.removeItem(STORAGE_KEYS.settings);
+    localStorage.removeItem(STORAGE_KEYS.sessions);
+  } catch {
+    // Ignore storage errors
   }
 }
 
@@ -66,24 +94,56 @@ export default function App() {
     }
   });
 
-  const [records, setRecords] = useState<AnalysisRecord[]>(() =>
-    loadJson(STORAGE_KEYS.records, INITIAL_ANALYSIS_RECORDS)
-  );
-  const [settings, setSettings] = useState<FarmerSettings>(() =>
-    loadJson(STORAGE_KEYS.settings, INITIAL_SETTINGS)
-  );
-  const [sessions, setSessions] = useState<ChatSession[]>(() =>
-    loadJson(STORAGE_KEYS.sessions, INITIAL_CHAT_SESSIONS)
-  );
-  const [activeSessionId, setActiveSessionId] = useState<string>(
-    () => loadJson(STORAGE_KEYS.sessions, INITIAL_CHAT_SESSIONS)[0]?.id ?? 'chat-welcome'
-  );
+  const [records, setRecords] = useState<AnalysisRecord[]>([]);
+  const [settings, setSettings] = useState<FarmerSettings>(EMPTY_SETTINGS);
+  const [sessions, setSessions] = useState<ChatSession[]>([]);
+  const [activeSessionId, setActiveSessionId] = useState<string>('chat-new');
 
   const [selectedReportId, setSelectedReportId] = useState<string | null>(null);
   const [inspectedRecord, setInspectedRecord] = useState<AnalysisRecord | null>(null);
   const [queuedPrompt, setQueuedPrompt] = useState<string | null>(null);
   const [liveWeather, setLiveWeather] = useState<BackendWeatherPayload | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+
+  const resetUserWorkspaceState = () => {
+    clearLegacySharedStorage();
+    setRecords([]);
+    setSessions([]);
+    setActiveSessionId('chat-new');
+    setSelectedReportId(null);
+    setInspectedRecord(null);
+    setQueuedPrompt(null);
+    setLiveWeather(null);
+    setSettings({ ...EMPTY_SETTINGS, language: loadStoredLanguage() });
+  };
+
+  const hydrateAuthenticatedUser = async (fallbackLocation = '') => {
+    if (!getAccessToken()) return;
+    const [historyRes, prefsRes, sessionsRes] = await Promise.allSettled([
+      fetchAnalysisHistoryFromBackend(),
+      fetchUserPreferencesFromBackend(),
+      fetchChatSessionsFromBackend(),
+    ]);
+
+    if (historyRes.status === 'fulfilled') {
+      setRecords(historyRes.value);
+    }
+    let resolvedLocation = fallbackLocation;
+    if (prefsRes.status === 'fulfilled') {
+      setSettings((prev) => ({ ...prev, ...prefsRes.value }));
+      resolvedLocation = prefsRes.value.location || fallbackLocation;
+    }
+    if (sessionsRes.status === 'fulfilled') {
+      setSessions(sessionsRes.value);
+      setActiveSessionId(sessionsRes.value[0]?.id ?? 'chat-new');
+    }
+    if (resolvedLocation.trim()) {
+      const weatherRes = await fetchWeatherAdvisoryFromBackend(resolvedLocation).catch(() => null);
+      if (weatherRes) {
+        setLiveWeather(weatherRes);
+      }
+    }
+  };
 
   useEffect(() => {
     const root = document.documentElement;
@@ -101,57 +161,17 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEYS.records, JSON.stringify(records));
-    } catch {
-      // Ignore quota errors
-    }
-  }, [records]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(settings));
+      localStorage.setItem(STORAGE_KEYS.language, settings.language);
     } catch {
       // Ignore
     }
-  }, [settings]);
+  }, [settings.language]);
 
+  // Hydrate records, preferences, chat sessions & live weather only when authenticated
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEYS.sessions, JSON.stringify(sessions));
-    } catch {
-      // Ignore
-    }
-  }, [sessions]);
-
-  // Hydrate records, preferences, chat sessions & live weather from FastAPI backend
-  useEffect(() => {
-    let active = true;
-    void (async () => {
-      const [historyRes, prefsRes, sessionsRes, weatherRes] = await Promise.allSettled([
-        fetchAnalysisHistoryFromBackend(),
-        fetchUserPreferencesFromBackend(),
-        fetchChatSessionsFromBackend(),
-        fetchWeatherAdvisoryFromBackend(settings.location),
-      ]);
-      if (!active) return;
-
-      if (historyRes.status === 'fulfilled' && historyRes.value.length > 0) {
-        setRecords(historyRes.value);
-      }
-      if (prefsRes.status === 'fulfilled') {
-        setSettings((prev) => ({ ...prev, ...prefsRes.value }));
-      }
-      if (sessionsRes.status === 'fulfilled' && sessionsRes.value.length > 0) {
-        setSessions(sessionsRes.value);
-        setActiveSessionId(sessionsRes.value[0].id);
-      }
-      if (weatherRes.status === 'fulfilled') {
-        setLiveWeather(weatherRes.value);
-      }
-    })();
-    return () => {
-      active = false;
-    };
+    clearLegacySharedStorage();
+    if (!getAccessToken()) return;
+    void hydrateAuthenticatedUser();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -164,12 +184,19 @@ export default function App() {
   };
 
   const handleLanguageChange = (language: SupportedLanguage) => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.language, language);
+    } catch {
+      // Ignore
+    }
     setSettings((prev) => {
       const next = { ...prev, language };
-      void saveUserPreferencesToBackend(next).catch(() => {});
+      if (getAccessToken()) {
+        void saveUserPreferencesToBackend(next).catch(() => {});
+      }
       return next;
     });
-    notify(`Language switched to ${language}`, 'success');
+    notify(translate(language, 'settings.languageUpdated', { language: LANGUAGE_LABELS[language] }), 'success');
   };
 
   const handleSaveRecord = (record: AnalysisRecord) => {
@@ -216,6 +243,15 @@ export default function App() {
         );
       case 'monitoring':
         return <CropMonitoringPage settings={settings} onNotify={notify} />;
+      case 'calendar':
+        return (
+          <CropCalendarPage
+            settings={settings}
+            onOpenMonitoring={() => setActivePage('monitoring')}
+            onOpenDetection={() => setActivePage('detection')}
+            onNotify={notify}
+          />
+        );
       case 'assistant':
         return (
           <AIAssistantPage
@@ -256,6 +292,8 @@ export default function App() {
             settings={settings}
             onSaveSettings={setSettings}
             onLogout={() => {
+              void logoutInBackend();
+              resetUserWorkspaceState();
               setLoginMode('signin');
               setViewMode('login');
               window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -279,6 +317,13 @@ export default function App() {
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           onEnterApp={(page = 'dashboard') => {
+            if (!getAccessToken()) {
+              setLoginMode('signin');
+              setViewMode('login');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+              notify('Please sign in or create an account to open your workspace.', 'error');
+              return;
+            }
             setActivePage(page);
             setViewMode('app');
             window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -301,9 +346,17 @@ export default function App() {
             setViewMode('home');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
-          onAuthenticated={(updates, name) => {
-            if (Object.keys(updates).length > 0) {
-              setSettings((prev) => ({ ...prev, ...updates }));
+          onAuthenticated={(updates, name, isDemo = false) => {
+            resetUserWorkspaceState();
+            if (isDemo) {
+              clearAccessToken();
+              setRecords(INITIAL_ANALYSIS_RECORDS);
+              setSessions(INITIAL_CHAT_SESSIONS);
+              setActiveSessionId(INITIAL_CHAT_SESSIONS[0]?.id ?? 'chat-new');
+              setSettings(INITIAL_SETTINGS);
+            } else {
+              setSettings({ ...EMPTY_SETTINGS, ...updates });
+              void hydrateAuthenticatedUser(updates.location || '');
             }
             setActivePage('dashboard');
             setViewMode('app');
@@ -318,6 +371,7 @@ export default function App() {
   }
 
   return (
+    <LanguageProvider language={settings.language}>
     <div className="min-h-screen bg-[#F4F7F5] dark:bg-[#070B0E] text-slate-900 dark:text-slate-100 transition-colors">
       <Sidebar
         activePage={activePage}
@@ -359,5 +413,6 @@ export default function App() {
 
       <Toast toast={toast} onDismiss={() => setToast(null)} />
     </div>
+    </LanguageProvider>
   );
 }

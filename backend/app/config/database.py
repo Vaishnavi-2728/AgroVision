@@ -51,12 +51,16 @@ class DatabaseManager:
 
         # users collection
         self.db["users"].create_index([("farmer_id", ASCENDING)], unique=True)
+        self.db["users"].create_index([("user_id", ASCENDING)], unique=True, sparse=True)
         self.db["users"].create_index([("email", ASCENDING)], unique=True, sparse=True)
 
         # analyses collection
         self.db["analyses"].create_index([("analysis_id", ASCENDING)], unique=True)
         self.db["analyses"].create_index(
             [("farmer_id", ASCENDING), ("created_at", DESCENDING)]
+        )
+        self.db["analyses"].create_index(
+            [("user_id", ASCENDING), ("created_at", DESCENDING)]
         )
         self.db["analyses"].create_index(
             [("farmer_id", ASCENDING), ("crop_type", ASCENDING)]
@@ -93,6 +97,15 @@ class DatabaseManager:
 
         # monitoring_records collection (Crop Monitoring)
         self.db["monitoring_records"].create_index([("record_id", ASCENDING)], unique=True)
+
+        # crop_calendar_events collection (Crop Calendar)
+        self.db["crop_calendar_events"].create_index([("event_id", ASCENDING)], unique=True)
+        self.db["crop_calendar_events"].create_index(
+            [("user_id", ASCENDING), ("scheduled_start_date", ASCENDING)]
+        )
+        self.db["crop_calendar_events"].create_index(
+            [("user_id", ASCENDING), ("crop_id", ASCENDING), ("scheduled_start_date", ASCENDING)]
+        )
         self.db["monitoring_records"].create_index(
             [("crop_id", ASCENDING), ("analyzed_at", DESCENDING)]
         )
