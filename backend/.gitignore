@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+venv/
+.venv/
+
+# Environment variables (contains secrets)
+.env
+
+# Runtime generated artifacts
+uploads/*
+!uploads/.gitkeep
+generated_reports/*
+!generated_reports/.gitkeep
+data/vector_store/*
+!data/vector_store/.gitkeep
+data/faiss/*
+!data/faiss/.gitkeep
+data/models/*
+
+# IDE
+.vscode/
+.idea/

@@ -1,0 +1,14 @@
+runs/
+splits/
+figures/
+*.pt
+*.npy
+__pycache__/
+*.zip
+../data/
+model_weights/
+test_images/
+__pycache__/
+*.pyc
+.venv/
+venv/

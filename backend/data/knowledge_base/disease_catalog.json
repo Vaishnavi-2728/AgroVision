@@ -1,0 +1,345 @@
+{
+  "_meta": {
+    "description": "Verified agricultural reference metadata mapped strictly to exact Hugging Face model id2label strings.",
+    "note": "Severity estimates represent typical agronomic risk when untreated, not exact pixel-level lesion area measurement.",
+    "sources": [
+      "ICAR – National Rice Research Institute (NRRI) Disease Management Guidelines",
+      "Acharya N.G. Ranga Agricultural University (ANGRAU) Crop Advisory",
+      "FAO Crop Production & Integrated Pest Management Guides"
+    ]
+  },
+  "classes": {
+    "Rice::Bacterial Blight": {
+      "crop": "Rice",
+      "disease_name": "Bacterial Leaf Blight",
+      "status": "Diseased",
+      "severity": "High",
+      "visible_symptoms": "Water-soaked stripes along leaf margins starting from tips that turn yellow to straw-colored with wavy edges.",
+      "possible_causes": "Bacterium Xanthomonas oryzae pv. oryzae spread by wind-driven rain, irrigation water, and excessive nitrogen.",
+      "preventive_measures": "Grow resistant varieties, avoid excess nitrogen top-dressing, maintain clean bunds, and ensure balanced potash nutrition.",
+      "recommended_actions": "Drain excess standing water, avoid spraying nitrogen during outbreak, and consult your local agriculture officer for copper-based or recommended bactericide options per label."
+    },
+    "rice|leaf|bacterial_leaf_blight": {
+      "alias": "Rice::Bacterial Blight"
+    },
+    "rice|leaf|blast": {
+      "alias": "Rice::Blast"
+    },
+    "rice|leaf|brown_spot": {
+      "alias": "Rice::Brown Spot"
+    },
+    "rice|leaf|healthy": {
+      "alias": "Rice::Healthy"
+    },
+    "rice|leaf|tungro": {
+      "alias": "Rice::Tungro"
+    },
+    "tomato|leaf|bacterial_spot": {
+      "alias": "Tomato::Tomato___Bacterial_spot"
+    },
+    "tomato|leaf|early_blight": {
+      "alias": "Tomato::Tomato___Early_blight"
+    },
+    "tomato|leaf|late_blight": {
+      "alias": "Tomato::Tomato___Late_blight"
+    },
+    "tomato|leaf|leaf_mold": {
+      "alias": "Tomato::Tomato___Leaf_Mold"
+    },
+    "tomato|leaf|septoria_leaf_spot": {
+      "alias": "Tomato::Tomato___Septoria_leaf_spot"
+    },
+    "tomato|leaf|spider_mites": {
+      "alias": "Tomato::Tomato___Spider_mites Two-spotted_spider_mite"
+    },
+    "tomato|leaf|target_spot": {
+      "alias": "Tomato::Tomato___Target_Spot"
+    },
+    "tomato|leaf|yellow_leaf_curl_virus": {
+      "alias": "Tomato::Tomato___Tomato_Yellow_Leaf_Curl_Virus"
+    },
+    "tomato|leaf|mosaic_virus": {
+      "alias": "Tomato::Tomato___Tomato_mosaic_virus"
+    },
+    "tomato|leaf|healthy": {
+      "alias": "Tomato::Tomato___healthy"
+    },
+    "maize|leaf|common_rust": {
+      "alias": "Maize::Corn___Common_Rust"
+    },
+    "maize|leaf|gray_leaf_spot": {
+      "alias": "Maize::Corn___Gray_Leaf_Spot"
+    },
+    "maize|leaf|healthy": {
+      "alias": "Maize::Corn___Healthy"
+    },
+    "wheat|leaf|leaf_rust": {
+      "alias": "Wheat::Wheat___Brown_Rust"
+    },
+    "wheat|leaf|yellow_rust": {
+      "alias": "Wheat::Wheat___Yellow_Rust"
+    },
+    "wheat|leaf|healthy": {
+      "alias": "Wheat::Wheat___Healthy"
+    },
+    "cotton|leaf|bacterial_blight": {
+      "crop": "Cotton",
+      "disease_name": "Bacterial Blight",
+      "status": "Diseased",
+      "severity": "Moderate",
+      "visible_symptoms": "Small, dark green, water-soaked angular spots bounded by leaf veins that turn brown-black.",
+      "possible_causes": "Bacterium Xanthomonas citri pv. malvacearum spread by splashing rain, wind, and infected seed.",
+      "preventive_measures": "Use acid-delinted certified seed, rotate crops, and destroy infected plant debris after harvest.",
+      "recommended_actions": "Avoid overhead irrigation and consult local extension staff for approved copper-based protectant options."
+    },
+    "cotton|leaf|alternaria_leaf_spot": {
+      "crop": "Cotton",
+      "disease_name": "Alternaria Leaf Spot",
+      "status": "Diseased",
+      "severity": "Moderate",
+      "visible_symptoms": "Circular brown lesions with concentric rings and purple margins on older lower leaves.",
+      "possible_causes": "Fungus Alternaria macrospora favored by warm humid weather and potassium deficiency.",
+      "preventive_measures": "Maintain adequate potassium nutrition, ensure good field drainage, and practice crop rotation.",
+      "recommended_actions": "Scout lower foliage after rains and consult your local agriculture officer if defoliation spreads."
+    },
+    "cotton|leaf|healthy": {
+      "crop": "Cotton",
+      "disease_name": "Healthy",
+      "status": "Healthy",
+      "severity": "Low",
+      "visible_symptoms": "Uniform green cotton leaves without angular water-soaked spots, wilt, or necrotic lesions.",
+      "possible_causes": "Balanced crop nutrition and low foliar disease pressure.",
+      "preventive_measures": "Continue routine scouting for sucking pests and bollworms using economic thresholds.",
+      "recommended_actions": "No disease treatment required. Maintain standard irrigation and nutrition."
+    },
+    "chilli|fruit|anthracnose": {
+      "crop": "Chili",
+      "disease_name": "Anthracnose (Fruit Rot)",
+      "status": "Diseased",
+      "severity": "High",
+      "visible_symptoms": "Sunken, circular dark necrotic lesions on chili fruits, often with concentric rings of spore masses in humid weather.",
+      "possible_causes": "Colletotrichum species spread by rain splash, contaminated seed, and high humidity.",
+      "preventive_measures": "Use disease-free seed, ensure good field drainage, stake/space plants for airflow, and rotate away from solanaceous crops.",
+      "recommended_actions": "Pick and destroy rotten fruits promptly; consult local horticultural extension guidance for registered fungicides."
+    },
+    "chilli|fruit|healthy": {
+      "crop": "Chili",
+      "disease_name": "Healthy",
+      "status": "Healthy",
+      "severity": "Low",
+      "visible_symptoms": "Smooth, glossy chili fruit without sunken dark lesions or soft rot.",
+      "possible_causes": "Healthy crop growth and effective moisture/pest management.",
+      "preventive_measures": "Continue regular scouting for thrips, mites, and fruit rot after rains.",
+      "recommended_actions": "No treatment required. Harvest mature pods cleanly."
+    },
+    "Rice::Blast": {
+      "crop": "Rice",
+      "disease_name": "Leaf Blast",
+      "status": "Diseased",
+      "severity": "High",
+      "visible_symptoms": "Spindle- or diamond-shaped lesions with grayish-white centers and reddish-brown margins on leaf blades.",
+      "possible_causes": "Fungus Magnaporthe oryzae favored by high humidity (>80%), prolonged leaf wetness, cool nights, and heavy nitrogen use.",
+      "preventive_measures": "Use certified resistant seed, apply split nitrogen doses, maintain proper plant spacing, and avoid prolonged drought stress.",
+      "recommended_actions": "Scout adjacent plots promptly and follow local extension-recommended fungicides (such as Tricyclazole 75% WP where registered) during calm early morning hours."
+    },
+    "Rice::Rice___Leaf_Blast": {
+      "alias": "Rice::Blast"
+    },
+    "Rice::Brown Spot": {
+      "crop": "Rice",
+      "disease_name": "Brown Spot",
+      "status": "Diseased",
+      "severity": "Moderate",
+      "visible_symptoms": "Numerous small, circular to oval dark brown spots on leaves, sometimes surrounded by a faint yellow halo.",
+      "possible_causes": "Fungus Bipolaris oryzae often linked to nutrient-deficient (low potassium/silicon), drought-stressed, or poorly aerated soils.",
+      "preventive_measures": "Improve soil fertility with balanced NPK and organic matter, use healthy treated seed, and maintain uniform water management.",
+      "recommended_actions": "Check soil nutrient status (potassium/zinc) and seek local extension advice on seed treatment and appropriate foliar fungicide sprays if lesions spread."
+    },
+    "Rice::Rice___Brown_Spot": {
+      "alias": "Rice::Brown Spot"
+    },
+    "Rice::Healthy": {
+      "crop": "Rice",
+      "disease_name": "Healthy",
+      "status": "Healthy",
+      "severity": "Low",
+      "visible_symptoms": "Uniform green leaf blades with no distinct necrotic spots, wavy blighted margins, or yellowing streaks observed.",
+      "possible_causes": "Favorable growing conditions, balanced nutrition, and no visible foliar pathogen damage detected by the model.",
+      "preventive_measures": "Continue weekly field scouting, balanced split fertilizer management, and clean irrigation drainage.",
+      "recommended_actions": "No disease treatment indicated. Maintain regular crop monitoring and weather-aware irrigation."
+    },
+    "Rice::Rice___Healthy": {
+      "alias": "Rice::Healthy"
+    },
+    "Rice::Tungro": {
+      "crop": "Rice",
+      "disease_name": "Rice Tungro Disease",
+      "status": "Diseased",
+      "severity": "High",
+      "visible_symptoms": "Yellow-to-orange discoloration starting from leaf tips, stunted plant growth, and reduced tillering.",
+      "possible_causes": "Viral complex (RTBV and RTSV) transmitted by green leafhoppers (Nephotettix virescens).",
+      "preventive_measures": "Practice synchronous planting, remove infected stubbles and weed hosts, and grow tungro-tolerant varieties.",
+      "recommended_actions": "Rogue heavily infected young plants carefully and monitor/manage green leafhopper vectors according to local agricultural extension advice."
+    },
+    "Tomato::Tomato___Bacterial_spot": {
+      "crop": "Tomato",
+      "disease_name": "Bacterial Spot",
+      "status": "Diseased",
+      "severity": "Moderate",
+      "visible_symptoms": "Small, dark, water-soaked circular spots on leaves that later turn brown-black and may have yellow halos.",
+      "possible_causes": "Xanthomonas species spread by splashing rain, overhead irrigation, contaminated seed, or handling wet plants.",
+      "preventive_measures": "Use certified disease-free seed, avoid overhead watering, rotate away from solanaceous crops, and avoid working in wet fields.",
+      "recommended_actions": "Remove severely affected foliage, sanitize pruning tools, and consult local extension guidance on copper-based protectant sprays."
+    },
+    "Tomato::Tomato___Early_blight": {
+      "crop": "Tomato",
+      "disease_name": "Early Blight",
+      "status": "Diseased",
+      "severity": "Moderate",
+      "visible_symptoms": "Dark brown lesions with concentric target-like rings typically starting on older lower leaves, causing surrounding yellowing.",
+      "possible_causes": "Fungus Alternaria solani thriving in warm, humid conditions with frequent leaf wetness and splashing soil.",
+      "preventive_measures": "Stake or trellis plants for airflow, mulch around the base, water at soil level, and practice 2–3 year crop rotation.",
+      "recommended_actions": "Prune lower infected leaves and apply extension-approved protectant fungicides (e.g., Mancozeb or Chlorothalonil per label directions)."
+    },
+    "Tomato::Tomato___Late_blight": {
+      "crop": "Tomato",
+      "disease_name": "Late Blight",
+      "status": "Diseased",
+      "severity": "High",
+      "visible_symptoms": "Large, irregular gray-green water-soaked patches turning dark brown-black, often with fuzzy white growth on leaf undersides in damp weather.",
+      "possible_causes": "Oomycete Phytophthora infestans spread rapidly during cool, wet, and humid conditions.",
+      "preventive_measures": "Plant resistant varieties, ensure wide spacing and airflow, avoid wet foliage overnight, and eliminate volunteer potato/tomato plants.",
+      "recommended_actions": "Isolate and remove heavily infected plants promptly; consult your agricultural extension office immediately for registered late-blight fungicide schedules."
+    },
+    "Tomato::Tomato___Leaf_Mold": {
+      "crop": "Tomato",
+      "disease_name": "Leaf Mold",
+      "status": "Diseased",
+      "severity": "Moderate",
+      "visible_symptoms": "Pale green to yellow patches on upper leaf surfaces with velvety olive-green to brown fungal growth on the underside.",
+      "possible_causes": "Fungus Passalora fulva favored by high relative humidity (>85%) and poor ventilation, especially in polyhouses.",
+      "preventive_measures": "Improve airflow/ventilation, avoid overhead irrigation, and space rows adequately.",
+      "recommended_actions": "Lower canopy humidity where possible, prune crowded lower leaves, and apply registered fungicides as recommended locally."
+    },
+    "Tomato::Tomato___Septoria_leaf_spot": {
+      "crop": "Tomato",
+      "disease_name": "Septoria Leaf Spot",
+      "status": "Diseased",
+      "severity": "Moderate",
+      "visible_symptoms": "Numerous small circular spots with dark brown borders and tan/gray centers containing tiny dark specks.",
+      "possible_causes": "Fungus Septoria lycopersici spread by splashing water from infected soil or plant debris.",
+      "preventive_measures": "Mulch soil, remove crop debris after harvest, rotate crops, and avoid wetting foliage.",
+      "recommended_actions": "Strip heavily spotted lower leaves and apply protectant fungicides per label guidance during humid periods."
+    },
+    "Tomato::Tomato___Spider_mites Two-spotted_spider_mite": {
+      "crop": "Tomato",
+      "disease_name": "Two-Spotted Spider Mite Damage",
+      "status": "Diseased",
+      "severity": "Moderate",
+      "visible_symptoms": "Fine yellow stippling/bronzing on leaves and delicate webbing on undersides during hot, dry weather.",
+      "possible_causes": "Infestation of Tetranychus urticae mites favored by dry, dusty conditions and broad-spectrum insecticide overuse.",
+      "preventive_measures": "Keep plants adequately irrigated, reduce dust near rows, and conserve natural predatory mites.",
+      "recommended_actions": "Inspect leaf undersides with a lens; consider neem-based or extension-recommended selective miticides rather than broad-spectrum sprays."
+    },
+    "Tomato::Tomato___Target_Spot": {
+      "crop": "Tomato",
+      "disease_name": "Target Spot",
+      "status": "Diseased",
+      "severity": "Moderate",
+      "visible_symptoms": "Small brown necrotic lesions expanding with subtle concentric rings that may crack or drop out in dry conditions.",
+      "possible_causes": "Fungus Corynespora cassiicola thriving in warm, humid canopies with dense foliage.",
+      "preventive_measures": "Improve canopy airflow, avoid overhead watering, and rotate out of tomato and cucumber hosts.",
+      "recommended_actions": "Remove infected lower leaves and consult local extension advice for appropriate protectant fungicide timing."
+    },
+    "Tomato::Tomato___Tomato_Yellow_Leaf_Curl_Virus": {
+      "crop": "Tomato",
+      "disease_name": "Tomato Yellow Leaf Curl Virus (TYLCV)",
+      "status": "Diseased",
+      "severity": "High",
+      "visible_symptoms": "Upward curling and cupping of young leaves, yellow leaf margins, thickened leathery texture, and severe stunting.",
+      "possible_causes": "Begomovirus transmitted by silverleaf whiteflies (Bemisia tabaci).",
+      "preventive_measures": "Use insect-proof net nurseries, resistant hybrids, yellow sticky traps, and barrier crops.",
+      "recommended_actions": "Viral infections cannot be cured chemically: rogue infected young plants early and manage whitefly vectors per local IPM guidance."
+    },
+    "Tomato::Tomato___Tomato_mosaic_virus": {
+      "crop": "Tomato",
+      "disease_name": "Tomato Mosaic Virus (ToMV)",
+      "status": "Diseased",
+      "severity": "High",
+      "visible_symptoms": "Light- and dark-green mottled mosaic patterns, distorted or narrowed leaves, and reduced vigor.",
+      "possible_causes": "Mechanically transmitted Tobamovirus spread easily via hands, tools, seeds, and plant contact.",
+      "preventive_measures": "Use certified virus-free seed, wash hands and disinfect tools between rows, and select resistant cultivars.",
+      "recommended_actions": "Remove infected plants to prevent mechanical spread; avoid tobacco handling around plants."
+    },
+    "Tomato::Tomato___healthy": {
+      "crop": "Tomato",
+      "disease_name": "Healthy",
+      "status": "Healthy",
+      "severity": "Low",
+      "visible_symptoms": "Deep green leaflets without visible blights, spots, curling, mottling, or heavy mite stippling.",
+      "possible_causes": "Healthy growing environment with no clear foliar disease symptoms detected by the model.",
+      "preventive_measures": "Continue drip irrigation at soil level, staking, weed control, and twice-weekly scouting.",
+      "recommended_actions": "No disease intervention needed. Maintain balanced nutrition and preventive hygiene."
+    },
+    "Maize::Corn___Common_Rust": {
+      "crop": "Maize",
+      "disease_name": "Common Rust",
+      "status": "Diseased",
+      "severity": "Moderate",
+      "visible_symptoms": "Small, oval cinnamon-brown powdery pustules scattered on both upper and lower leaf surfaces.",
+      "possible_causes": "Fungus Puccinia sorghi carried by wind and favored by cool temperatures (16–23°C) and high humidity.",
+      "preventive_measures": "Plant rust-resistant maize hybrids and sow on recommended regional dates.",
+      "recommended_actions": "Monitor disease spread before silking; consult local extension guidance if pustules cover significant upper leaf area."
+    },
+    "Maize::Corn___Gray_Leaf_Spot": {
+      "crop": "Maize",
+      "disease_name": "Gray Leaf Spot",
+      "status": "Diseased",
+      "severity": "Moderate",
+      "visible_symptoms": "Long, narrow rectangular gray-to-tan lesions strictly bounded by parallel leaf veins.",
+      "possible_causes": "Fungus Cercospora zeae-maydis surviving in crop residue and thriving in warm, humid, foggy conditions.",
+      "preventive_measures": "Rotate crops with non-hosts, manage surface residue after harvest, and grow tolerant hybrids.",
+      "recommended_actions": "Scout lower canopy before tasseling; follow extension-recommended fungicide guidance if upper leaves are threatened."
+    },
+    "Maize::Corn___Healthy": {
+      "crop": "Maize",
+      "disease_name": "Healthy",
+      "status": "Healthy",
+      "severity": "Low",
+      "visible_symptoms": "Clean green maize leaf blades free of rust pustules or rectangular necrotic lesions.",
+      "possible_causes": "Balanced crop nutrition and low foliar pathogen pressure.",
+      "preventive_measures": "Maintain routine field scouting for fall armyworm and foliar diseases.",
+      "recommended_actions": "No fungicide action required. Continue normal irrigation and nutrition plan."
+    },
+    "Wheat::Wheat___Brown_Rust": {
+      "crop": "Wheat",
+      "disease_name": "Brown (Leaf) Rust",
+      "status": "Diseased",
+      "severity": "Moderate",
+      "visible_symptoms": "Scattered small round-to-oval orange-brown powdery pustules mainly on the upper leaf surface.",
+      "possible_causes": "Fungus Puccinia triticina favored by mild temperatures (15–22°C) and moist dew conditions.",
+      "preventive_measures": "Sow regionally recommended rust-resistant wheat varieties and avoid excessive nitrogen.",
+      "recommended_actions": "Report early outbreaks to your agriculture officer and apply registered triazole fungicides only when advised at economic thresholds."
+    },
+    "Wheat::Wheat___Yellow_Rust": {
+      "crop": "Wheat",
+      "disease_name": "Yellow (Stripe) Rust",
+      "status": "Diseased",
+      "severity": "High",
+      "visible_symptoms": "Bright yellow-orange powdery pustules arranged in narrow stripes running parallel to leaf veins.",
+      "possible_causes": "Fungus Puccinia striiformis favored by cool (10–15°C), humid, cloudy winter conditions.",
+      "preventive_measures": "Use certified rust-resistant varieties and diversify cultivars across plots.",
+      "recommended_actions": "Act promptly upon noticing stripe patterns: consult local extension staff regarding registered Propiconazole or recommended fungicide sprays."
+    },
+    "Wheat::Wheat___Healthy": {
+      "crop": "Wheat",
+      "disease_name": "Healthy",
+      "status": "Healthy",
+      "severity": "Low",
+      "visible_symptoms": "Green leaf blades without yellow stripes or brown powdery pustules.",
+      "possible_causes": "Good crop management and low visible fungal pressure.",
+      "preventive_measures": "Continue weekly winter monitoring, especially after cool foggy mornings.",
+      "recommended_actions": "No treatment needed. Maintain standard irrigation at critical growth stages."
+    }
+  }
+}

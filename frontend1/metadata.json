@@ -1,0 +1,6 @@
+{
+  "name": "AgroVision",
+  "description": "Smart AI farming dashboard for plant disease detection, agronomy assistance, weather advisories, diagnostic reports, and crop health tracking.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
