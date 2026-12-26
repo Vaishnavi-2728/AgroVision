@@ -1,12 +1,13 @@
 
 import uuid
+import logging
+from functools import lru_cache
 from datetime import datetime, timezone
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
 from app.ai.disease_model import disease_classifier
-from app.ai.hybrid_disease_model import hybrid_disease_model
 from app.config.database import get_database
 from app.config.settings import get_settings
 from app.models.analysis import (
@@ -18,11 +19,26 @@ from app.utils.file_handler import validate_and_save_image
 
 
 router = APIRouter(tags=["Hybrid Disease Detection"])
+logger = logging.getLogger(__name__)
+
+
+@lru_cache(maxsize=1)
+def get_hybrid_disease_model():
+    """Load the optional model only when its endpoints are used."""
+    try:
+        from app.ai.hybrid_disease_model import hybrid_disease_model
+
+        return hybrid_disease_model
+    except Exception as exc:
+        logger.exception("Hybrid disease model could not be initialized")
+        raise HTTPException(
+            status_code=503, detail="Hybrid disease model is unavailable."
+        ) from exc
 
 
 @router.get("/api/disease-hybrid/models")
 def hybrid_model_status():
-    return hybrid_disease_model.get_status()
+    return get_hybrid_disease_model().get_status()
 
 
 @router.post("/api/disease-hybrid/analyze")
@@ -37,6 +53,7 @@ def analyze_hybrid_disease(
     saved_path, image_url, rgb_image = validate_and_save_image(image)
 
     # 2. Run Hybrid prediction filtered by crop and plant_part
+    hybrid_disease_model = get_hybrid_disease_model()
     try:
         result = hybrid_disease_model.predict(rgb_image, crop=crop, plant_part=plant_part)
 
