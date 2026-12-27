@@ -38,12 +38,21 @@ async def lifespan(_app: FastAPI):
     # Load verified disease metadata catalog
     disease_classifier.catalog.load()
 
+    # Preload Sarox AgriDetector ONNX model gracefully when enabled
+    if settings.preload_disease_model:
+        try:
+            disease_classifier._ensure_loaded()
+        except Exception as exc:
+            logger.warning("Sarox AgriDetector preload skipped: %s", exc)
+
     # Connect to MongoDB (gracefully logs warning if MongoDB is offline)
     db_manager.connect()
 
-    # Load persisted BGE-M3 FAISS index if already built
-    if settings.faiss_index_file.exists() and settings.faiss_metadata_file.exists():
+    # Load persisted BGE-M3 FAISS index (or build from knowledge base if missing)
+    try:
         vector_store.build_or_load(force_rebuild=False)
+    except Exception as exc:
+        logger.warning("FAISS vector store initialization skipped: %s", exc)
 
     logger.info("AgroVision AI backend started.")
     yield

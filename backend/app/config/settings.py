@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     disease_model_id: str = "sarang-sketch/sarox-agriDetect"
     huggingface_token: str = ""
     disease_confidence_threshold: float = 0.60
+    preload_disease_model: bool = True
 
     # Multimodal LLM & RAG Answer Generation (Qwen/Qwen3.8-27B via Hosted Provider)
     llm_model_id: str = "Qwen/Qwen3.8-27B"
@@ -48,6 +49,7 @@ class Settings(BaseSettings):
 
     # Text Embeddings & Vector Search (BAAI/bge-m3 = 1024-dim + FAISS)
     embedding_model_id: str = "BAAI/bge-m3"
+    embedding_provider: str = "auto"  # auto | local | huggingface
     faiss_index_path: str = "data/faiss/agrovision.index"
     knowledge_base_dir: str = "data/knowledge_base"
     rag_top_k: int = 4

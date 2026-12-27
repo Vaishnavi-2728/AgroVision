@@ -103,6 +103,7 @@ class VectorStore:
         self._index: Optional[Any] = None
         self._chunks: List[KnowledgeChunk] = []
         self._ready: bool = False
+        self._mode: str = "uninitialized"
         self.expected_dim: int = expected_dim
 
     def _index_files(self) -> Tuple[Path, Path]:
@@ -172,6 +173,7 @@ class VectorStore:
                         KnowledgeChunk(**doc) for doc in meta_payload.get("documents", [])
                     ]
                     self._ready = True
+                    self._mode = "faiss_bge_m3"
                     logger.info(
                         "Loaded FAISS BGE-M3 index (%d docs, dim=%d) from %s.",
                         len(self._chunks),
@@ -187,11 +189,19 @@ class VectorStore:
             logger.warning("Knowledge base is empty at %s.", settings.knowledge_base_path)
             return False
 
+        self._chunks = chunks
         try:
             vectors = embedding_service.embed_texts([c.text for c in chunks])
         except EmbeddingUnavailableError as exc:
-            logger.warning("Embedding model unavailable (%s); FAISS index not built.", exc)
-            return False
+            logger.warning(
+                "Embedding model unavailable (%s); enabling lexical knowledge-base fallback (%d chunks).",
+                exc,
+                len(chunks),
+            )
+            self._index = None
+            self._ready = True
+            self._mode = "lexical_fallback"
+            return True
 
         dim = int(vectors.shape[1])
         if dim != self.expected_dim:
@@ -205,6 +215,7 @@ class VectorStore:
         self._index = index
         self._chunks = chunks
         self._ready = True
+        self._mode = "faiss_bge_m3"
         self._save()
         logger.info(
             "Built FAISS BGE-M3 index with %d documents (dim=%d) at %s.",
@@ -239,6 +250,23 @@ class VectorStore:
         self._save()
         return len(documents)
 
+    @staticmethod
+    def _lexical_search(query: str, chunks: List[KnowledgeChunk], top_k: int) -> List[RetrievedChunk]:
+        import re
+
+        tokens = {t for t in re.findall(r"[a-zA-Z0-9\u0900-\u097F\u0C00-\u0C7F]+", query.lower()) if len(t) > 2}
+        if not tokens:
+            return []
+        scored: List[RetrievedChunk] = []
+        for chunk in chunks:
+            hay = f"{chunk.title} {chunk.text}".lower()
+            hits = sum(1 for t in tokens if t in hay)
+            if hits > 0:
+                score = min(0.95, hits / max(len(tokens), 1))
+                scored.append(RetrievedChunk(chunk=chunk, score=float(score)))
+        scored.sort(key=lambda r: r.score, reverse=True)
+        return scored[:top_k]
+
     def search(
         self, query: str, top_k: Optional[int] = None, min_score: Optional[float] = None
     ) -> List[RetrievedChunk]:
@@ -250,13 +278,16 @@ class VectorStore:
             if not self.build_or_load():
                 return []
 
-        if self._index is None or not self._chunks:
+        if not self._chunks:
             return []
+
+        if self._index is None:
+            return self._lexical_search(query, self._chunks, k)
 
         try:
             query_vec = embedding_service.embed_query(query).reshape(1, -1)
         except EmbeddingUnavailableError:
-            return []
+            return self._lexical_search(query, self._chunks, k)
 
         scores, indices = self._index.search(
             np.asarray(query_vec, dtype="float32"), min(k, len(self._chunks))
@@ -281,6 +312,7 @@ class VectorStore:
         settings = get_settings()
         return {
             "ready": self._ready,
+            "mode": self._mode,
             "embedding_model": settings.embedding_model_id,
             "dimension": self._index.d if self._index is not None else self.expected_dim,
             "chunks_indexed": len(self._chunks),

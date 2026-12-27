@@ -5,12 +5,7 @@ import threading
 from pathlib import Path
 
 import numpy as np
-import timm
-import torch
-
 from PIL import Image
-from safetensors.torch import load_file
-from torchvision import transforms
 
 
 # --------------------------------------------------
@@ -49,24 +44,20 @@ segment_leaf = segmentation_module.segment_leaf
 class HybridDiseaseModel:
 
     def __init__(self):
-        with open(CONFIG_PATH, "r", encoding="utf-8") as file:
-            self.config = json.load(file)
-
-        self.classes = self.config["classes"]
-        self.num_classes = self.config["num_classes"]
-        self.min_confidence = self.config.get("min_confidence", 0.5)
-
-        preprocess = self.config["preprocess"]
-
-        self.transform = transforms.Compose([
-            transforms.Resize(preprocess["resize_short_side"]),
-            transforms.CenterCrop(preprocess["center_crop"]),
-            transforms.ToTensor(),
-            transforms.Normalize(
-                mean=preprocess["mean"],
-                std=preprocess["std"]
-            )
-        ])
+        self.available = CONFIG_PATH.exists()
+        if self.available:
+            with open(CONFIG_PATH, "r", encoding="utf-8") as file:
+                self.config = json.load(file)
+            self.classes = self.config["classes"]
+            self.num_classes = self.config["num_classes"]
+            self.min_confidence = self.config.get("min_confidence", 0.5)
+            self.transform = None
+        else:
+            self.config = {}
+            self.classes = []
+            self.num_classes = 0
+            self.min_confidence = 0.5
+            self.transform = None
 
         self.model_a = None
         self.model_b = None
@@ -78,6 +69,8 @@ class HybridDiseaseModel:
     # --------------------------------------------------
 
     def _load_branch(self, branch):
+        import timm
+        from safetensors.torch import load_file
 
         model = timm.create_model(
             branch["model"],
@@ -118,6 +111,20 @@ class HybridDiseaseModel:
                 raise FileNotFoundError(
                     f"Hybrid config not found: {CONFIG_PATH}"
                 )
+
+            if self.transform is None:
+                from torchvision import transforms
+
+                preprocess = self.config["preprocess"]
+                self.transform = transforms.Compose([
+                    transforms.Resize(preprocess["resize_short_side"]),
+                    transforms.CenterCrop(preprocess["center_crop"]),
+                    transforms.ToTensor(),
+                    transforms.Normalize(
+                        mean=preprocess["mean"],
+                        std=preprocess["std"]
+                    )
+                ])
 
             branches = self.config["branches"]
 
@@ -218,6 +225,8 @@ class HybridDiseaseModel:
         input_b = self._prepare_image(segmented_image)
 
         # Run both models
+        import torch
+
         with torch.inference_mode():
 
             logits_a = self.model_a(input_a)
@@ -307,6 +316,7 @@ class HybridDiseaseModel:
 
         return {
             "model": "Crop Disease Hybrid",
+            "available": self.available,
             "loaded": self.loaded,
             "device": DEVICE,
             "num_classes": self.num_classes
