@@ -15,7 +15,7 @@ from app.models.analysis import (
     build_analysis_document,
 )
 from app.utils.auth import get_current_user_id
-from app.utils.file_handler import validate_and_save_image
+from app.utils.file_handler import encode_image_for_db, validate_and_save_image
 
 
 router = APIRouter(tags=["Hybrid Disease Detection"])
@@ -143,6 +143,7 @@ def analyze_hybrid_disease(
         model_used=result["model_used"],
         raw_label=result["raw_label"],
         top_predictions=result["top_predictions"],
+        image_base64=encode_image_for_db(rgb_image),
         uncertain=result["uncertain"],
         prediction_note=result["prediction_note"],
         created_at=datetime.now(timezone.utc),

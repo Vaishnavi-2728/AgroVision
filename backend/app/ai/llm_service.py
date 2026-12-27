@@ -1,5 +1,6 @@
 import base64
 import logging
+import time
 from typing import Any, Dict, List, Optional
 
 import httpx
@@ -178,12 +179,16 @@ def generate_rag_response(
         "model": model_id,
         "messages": messages,
         "temperature": 0.3,
-        "max_tokens": 800,
+        "max_tokens": 450,
     }
 
     try:
         with httpx.Client(timeout=settings.llm_timeout_seconds) as client:
             resp = client.post(endpoint, headers=headers, json=payload)
+            if resp.status_code == 429:
+                retry_after = float(resp.headers.get("retry-after", "2") or "2")
+                time.sleep(min(max(retry_after, 1.0), 3.5))
+                resp = client.post(endpoint, headers=headers, json=payload)
             resp.raise_for_status()
             data = resp.json()
     except httpx.HTTPStatusError as exc:

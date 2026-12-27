@@ -79,6 +79,20 @@ def generate_agricultural_report(
     raw_records = list(
         db[ANALYSES_COLLECTION].find(query).sort("created_at", DESCENDING)
     )
+    if payload.analysis_id:
+        idx = next(
+            (i for i, r in enumerate(raw_records) if r.get("analysis_id") == payload.analysis_id),
+            None,
+        )
+        if idx is not None and idx > 0:
+            raw_records.insert(0, raw_records.pop(idx))
+        elif idx is None:
+            selected = db[ANALYSES_COLLECTION].find_one(
+                {"analysis_id": payload.analysis_id, "farmer_id": farmer_id}
+            )
+            if selected:
+                raw_records.insert(0, selected)
+
     if not raw_records:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -251,11 +265,36 @@ def get_report_pdf_path(db: Any, farmer_id: str, report_id: str) -> Path:
     filename = Path(doc.get("report_file_path", f"{report_id}.pdf")).name
     pdf_path = safe_file_in_dir(settings.report_path, filename)
     if not pdf_path.exists():
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={
-                "error": "report_file_missing",
-                "message": f"Generated PDF file for report '{report_id}' was not found on disk.",
-            },
+        analysis_ids = doc.get("analysis_ids") or []
+        raw_records = [
+            rec
+            for aid in analysis_ids
+            for rec in [db[ANALYSES_COLLECTION].find_one({"analysis_id": aid, "farmer_id": farmer_id})]
+            if rec is not None
+        ]
+        if not raw_records:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={
+                    "error": "report_file_missing",
+                    "message": f"Generated PDF file for report '{report_id}' was not found on disk.",
+                },
+            )
+        farmer_doc = db[USERS_COLLECTION].find_one({"farmer_id": farmer_id}) or {
+            "farmer_id": farmer_id,
+            "full_name": "Farmer",
+            "farm_location": "",
+            "farm_size": "",
+            "phone_number": "",
+        }
+        pdf_path = generate_report_pdf(
+            report_id=report_id,
+            report_type=doc.get("report_type", "Plant Disease Detection Report"),
+            crop_type=doc.get("crop_type", "All"),
+            date_range=doc.get("date_range", "Last 30 Days"),
+            farmer=farmer_doc,
+            records=raw_records,
+            summary=doc.get("summary") or {"total": len(raw_records), "healthy": 0, "diseased": 0, "uncertain": 0},
+            references=disease_classifier.catalog.sources,
         )
     return pdf_path

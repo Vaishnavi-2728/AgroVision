@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Sprout } from 'lucide-react';
 
 interface CropImageProps {
@@ -9,6 +9,12 @@ interface CropImageProps {
 
 export function CropImage({ src, alt, className = '' }: CropImageProps) {
   const [failed, setFailed] = useState(false);
+  const [loading, setLoading] = useState(Boolean(src));
+
+  useEffect(() => {
+    setFailed(false);
+    setLoading(Boolean(src));
+  }, [src]);
 
   if (failed || !src) {
     return (
@@ -23,12 +29,24 @@ export function CropImage({ src, alt, className = '' }: CropImageProps) {
   }
 
   return (
-    <img
-      src={src}
-      alt={alt}
-      referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
-      className={className}
-    />
+    <div className="relative w-full h-full">
+      {loading && (
+        <div
+          className="absolute inset-0 bg-slate-200/70 dark:bg-white/[0.06] animate-pulse"
+          aria-hidden="true"
+        />
+      )}
+      <img
+        src={src}
+        alt={alt}
+        referrerPolicy="no-referrer"
+        onLoad={() => setLoading(false)}
+        onError={() => {
+          setLoading(false);
+          setFailed(true);
+        }}
+        className={className}
+      />
+    </div>
   );
 }

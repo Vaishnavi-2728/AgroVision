@@ -17,6 +17,7 @@ class ReportGenerateRequest(BaseModel):
     date_range: str = Field(default="Last 30 Days", max_length=80)
     start_date: Optional[str] = None
     end_date: Optional[str] = None
+    analysis_id: Optional[str] = Field(default=None, max_length=80)
 
 
 class ReportSummaryStats(BaseModel):

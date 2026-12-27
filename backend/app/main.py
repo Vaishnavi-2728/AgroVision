@@ -88,13 +88,14 @@ app.add_middleware(
 from typing import Any
 
 from fastapi import Depends, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
 from app.config.database import get_database
 from app.models.analysis import ANALYSES_COLLECTION
 from app.models.chat import CHAT_HISTORY_COLLECTION
 from app.models.crop_monitoring import MONITORING_RECORDS_COLLECTION
 from app.utils.auth import get_current_user_id
+from app.utils.file_handler import decode_image_from_db
 
 @app.get("/uploads/{filename}", tags=["Uploads"])
 def get_uploaded_file(
@@ -114,7 +115,7 @@ def get_uploaded_file(
             "uploaded_image_path": image_ref,
             "$or": [{"user_id": current_user_id}, {"farmer_id": current_user_id}],
         },
-        {"_id": 1},
+        {"_id": 1, "image_base64": 1},
     )
     owns_monitoring = (
         None
@@ -127,7 +128,7 @@ def get_uploaded_file(
                 ],
                 "user_id": current_user_id,
             },
-            {"_id": 1},
+            {"_id": 1, "image_base64": 1},
         )
     )
     owns_chat = (
@@ -146,10 +147,17 @@ def get_uploaded_file(
         raise HTTPException(status_code=404, detail="File not found.")
 
     file_path = settings.upload_path / filename
-    if not file_path.is_file():
-        raise HTTPException(status_code=404, detail="File not found.")
+    if file_path.is_file():
+        return FileResponse(path=str(file_path))
 
-    return FileResponse(path=str(file_path))
+    # Ephemeral filesystem fallback (e.g., Render Free restart): restore from MongoDB base64
+    owner_doc = owns_analysis or owns_monitoring
+    if owner_doc and owner_doc.get("image_base64"):
+        raw_bytes = decode_image_from_db(owner_doc["image_base64"])
+        media = "image/png" if filename.lower().endswith(".png") else "image/jpeg"
+        return Response(content=raw_bytes, media_type=media)
+
+    raise HTTPException(status_code=404, detail="File not found.")
 
 # Global consistent JSON error handlers
 @app.exception_handler(HTTPException)

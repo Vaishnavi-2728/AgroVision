@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import hmac
 import io
@@ -7,9 +8,23 @@ from pathlib import Path
 from typing import Tuple
 
 from fastapi import HTTPException, UploadFile, status
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 from app.config.settings import get_settings
+
+
+def encode_image_for_db(pil_image: Image.Image, max_dim: int = 1024, quality: int = 82) -> str:
+    """Encode an RGB Pillow image as a compact base64 JPEG for MongoDB persistence."""
+    img = pil_image.convert("RGB")
+    img.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=quality, optimize=True)
+    return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def decode_image_from_db(encoded: str) -> bytes:
+    """Decode a base64-encoded image stored in MongoDB."""
+    return base64.b64decode(encoded.encode("ascii"))
 
 
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png"}
@@ -70,7 +85,8 @@ def validate_and_save_image(upload: UploadFile) -> Tuple[Path, str, Image.Image]
                         "message": "Uploaded file content is not a valid JPEG or PNG image.",
                     },
                 )
-            rgb_image = img.convert("RGB")
+            oriented = ImageOps.exif_transpose(img)
+            rgb_image = oriented.convert("RGB")
     except HTTPException:
         raise
     except (UnidentifiedImageError, OSError):

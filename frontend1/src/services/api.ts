@@ -211,10 +211,14 @@ export function mapBackendAnalysisToRecord(item: any): AnalysisRecord {
   const causesText = String(item.causes || item.possible_causes || '').trim();
   const preventiveText = String(item.preventive || item.preventive_measures || '').trim();
   const actionsText = String(item.actions || item.recommended_actions || '').trim();
-  const rawImage = String(item.image || item.uploaded_image_path || '');
-  const resolvedImage = rawImage.startsWith('/uploads/')
-    ? withAuthUrl(rawImage)
-    : rawImage;
+  const rawRelPath = String(item.uploaded_image_path || '');
+  const rawImage = rawRelPath.startsWith('/uploads/')
+    ? rawRelPath
+    : String(item.image || rawRelPath || '');
+  const resolvedImage =
+    rawImage.startsWith('/uploads/') || rawImage.includes('/uploads/')
+      ? withAuthUrl(rawImage)
+      : rawImage;
 
   const rawTop = Array.isArray(item.top_predictions) ? item.top_predictions.slice(0, 3) : [];
   const topPredictions = rawTop.map((tp: any) => ({
@@ -513,6 +517,7 @@ export async function generateBackendReportPdf(params: {
   crop: string;
   reportType: string;
   dateRange: string;
+  analysisId?: string;
 }): Promise<{ reportId: string; downloadUrl: string }> {
   const mappedCrop =
     params.crop === 'All Crops' ? 'All' : CROP_TO_BACKEND[params.crop] || params.crop;
@@ -529,6 +534,7 @@ export async function generateBackendReportPdf(params: {
       crop: mappedCrop,
       report_type: mappedType,
       date_range: params.dateRange,
+      ...(params.analysisId ? { analysis_id: params.analysisId } : {}),
     }),
   });
 

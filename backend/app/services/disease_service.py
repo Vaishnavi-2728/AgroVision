@@ -12,7 +12,7 @@ from app.ai.disease_model import (
 from app.config.settings import get_settings
 from app.models.analysis import ANALYSES_COLLECTION, build_analysis_document
 from app.schemas.analysis_schema import SUPPORTED_CROPS, SUPPORTED_PARTS
-from app.utils.file_handler import validate_and_save_image
+from app.utils.file_handler import encode_image_for_db, validate_and_save_image
 
 
 def format_analysis_response(doc: Dict[str, Any]) -> Dict[str, Any]:
@@ -179,6 +179,7 @@ def analyze_plant_image(
         top_predictions=prediction.get("top_predictions"),
         uncertain=prediction.get("uncertain", False),
         prediction_note=prediction.get("prediction_note", ""),
+        image_base64=encode_image_for_db(rgb_image),
     )
     doc["possible_conditions"] = prediction.get("possible_conditions", [])
     doc["confidence_warning"] = prediction.get("confidence_warning", "")

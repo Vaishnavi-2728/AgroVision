@@ -1,6 +1,9 @@
+import io
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+
+from PIL import Image as PILImage, ImageOps
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
@@ -36,6 +39,70 @@ def _safe_text(value: Any) -> str:
         .replace("<", "&lt;")
         .replace(">", "&gt;")
     )
+
+
+def _load_reportlab_image(
+    record: Dict[str, Any],
+    max_width_mm: float = 70.0,
+    max_height_mm: float = 50.0,
+) -> Optional[RLImage]:
+    """
+    Resolve an uploaded plant image from local disk (`settings.upload_path`) or
+    MongoDB `image_base64` fallback, preserve aspect ratio, and return a ReportLab Image.
+    """
+    settings = get_settings()
+    img_rel = str(record.get("uploaded_image_path") or "").strip()
+    pil_img: Optional[PILImage.Image] = None
+
+    # 1. Try local disk via canonical `/uploads/<filename>` or absolute path
+    candidate_paths: List[Path] = []
+    if img_rel:
+        if img_rel.startswith("/uploads/"):
+            candidate_paths.append((settings.upload_path / Path(img_rel).name).resolve())
+        else:
+            raw_p = Path(img_rel)
+            if raw_p.is_absolute():
+                candidate_paths.append(raw_p.resolve())
+            else:
+                candidate_paths.append((settings.upload_path / raw_p.name).resolve())
+
+    for p in candidate_paths:
+        if p.is_file():
+            try:
+                with PILImage.open(p) as opened:
+                    pil_img = ImageOps.exif_transpose(opened).convert("RGB")
+                break
+            except Exception:
+                pil_img = None
+
+    # 2. Fallback to persisted MongoDB base64 image (survives ephemeral Render restarts)
+    if pil_img is None and record.get("image_base64"):
+        try:
+            from app.utils.file_handler import decode_image_from_db
+
+            raw_bytes = decode_image_from_db(str(record["image_base64"]))
+            with PILImage.open(io.BytesIO(raw_bytes)) as opened:
+                pil_img = ImageOps.exif_transpose(opened).convert("RGB")
+        except Exception:
+            pil_img = None
+
+    if pil_img is None:
+        return None
+
+    orig_w, orig_h = pil_img.size
+    if orig_w <= 0 or orig_h <= 0:
+        return None
+
+    max_w_pt = max_width_mm * mm
+    max_h_pt = max_height_mm * mm
+    scale = min(max_w_pt / orig_w, max_h_pt / orig_h)
+    draw_w = orig_w * scale
+    draw_h = orig_h * scale
+
+    img_buf = io.BytesIO()
+    pil_img.save(img_buf, format="JPEG", quality=90)
+    img_buf.seek(0)
+    return RLImage(img_buf, width=draw_w, height=draw_h)
 
 
 def generate_report_pdf(
@@ -227,16 +294,10 @@ def generate_report_pdf(
             )
         )
 
-        img_rel = primary.get("uploaded_image_path", "")
-        if img_rel and img_rel.startswith("/uploads/"):
-            img_file = settings.upload_path / Path(img_rel).name
-            if img_file.exists():
-                try:
-                    rl_img = RLImage(str(img_file), width=65 * mm, height=45 * mm, kind="proportional")
-                    story.append(rl_img)
-                    story.append(Spacer(1, 6))
-                except Exception:
-                    pass
+        rl_img = _load_reportlab_image(primary, max_width_mm=70.0, max_height_mm=50.0)
+        if rl_img is not None:
+            story.append(rl_img)
+            story.append(Spacer(1, 6))
 
         guidance_rows = [
             ["Visible Symptoms", Paragraph(_safe_text(primary.get("visible_symptoms", "N/A")), body_style)],

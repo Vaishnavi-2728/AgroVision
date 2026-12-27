@@ -54,6 +54,7 @@ export function ReportsPage({
         crop: cropFilter,
         reportType,
         dateRange,
+        analysisId: activeRecord?.id,
       });
       const link = document.createElement('a');
       link.href = downloadUrl;
@@ -63,9 +64,11 @@ export function ReportsPage({
       link.click();
       link.remove();
       onNotify(`Generated ReportLab PDF (#${reportId}).`, 'success');
-    } catch {
-      onNotify('Opening print preview to save your PDF report.', 'success');
-      window.print();
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Failed to generate PDF report.',
+        'error'
+      );
     } finally {
       setDownloadingPdf(false);
     }
@@ -252,11 +255,11 @@ export function ReportsPage({
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 <div className="lg:col-span-5">
                   <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2">Uploaded Plant Image</div>
-                  <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-white/[0.1] bg-slate-100 dark:bg-[#090E12]">
+                  <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-white/[0.1] bg-slate-100 dark:bg-[#090E12] h-56 flex items-center justify-center">
                     <CropImage
                       src={activeRecord.imageUrl}
                       alt={`${activeRecord.cropName} specimen`}
-                      className="w-full h-56 object-cover"
+                      className="w-full h-56 object-contain"
                     />
                   </div>
                 </div>
