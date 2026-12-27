@@ -96,11 +96,23 @@ class EmbeddingService:
         if not texts:
             return np.empty((0, self.dimension), dtype="float32")
 
+        import os
+
         settings = get_settings()
         provider = settings.embedding_provider.strip().lower() or "auto"
 
+        if provider == "lexical":
+            raise EmbeddingUnavailableError("Lexical retrieval mode enabled (EMBEDDING_PROVIDER=lexical).")
+
         if provider == "huggingface":
             return self._embed_via_huggingface_api(texts)
+
+        # Render Free/Starter instances have 512 MB RAM; loading local BAAI/bge-m3 (~2.2 GB)
+        # triggers an OOM kill (502 Bad Gateway / Failed to fetch). Prefer hosted or lexical fallback.
+        if provider == "auto" and os.getenv("RENDER", "").lower() == "true":
+            if settings.huggingface_token.strip():
+                return self._embed_via_huggingface_api(texts)
+            raise EmbeddingUnavailableError("Skipping local BAAI/bge-m3 on Render 512 MB host.")
 
         try:
             self._ensure_loaded()
