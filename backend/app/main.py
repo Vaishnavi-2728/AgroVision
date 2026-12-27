@@ -290,3 +290,11 @@ def health_check():
             "api_key_configured": bool(settings.weather_api_key.strip()),
         },
     }
+@app.get("/debug-config")
+def debug_config():
+    return {
+        "llm_provider": settings.llm_provider,
+        "llm_model_id": settings.llm_model_id,
+        "llm_api_base": settings.llm_api_base,
+        "llm_api_key_present": bool(settings.llm_api_key.strip())
+    }
