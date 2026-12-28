@@ -27,7 +27,9 @@ def build_calendar_event_document(
     is_estimated: bool = False,
     is_ai_suggested: bool = False,
     status: str = "upcoming",
+    farmer_confirmed_pending: bool = False,
     completed_at: Optional[datetime] = None,
+    skipped_at: Optional[datetime] = None,
     farmer_notes: str = "",
 ) -> Dict[str, Any]:
     now = datetime.now(timezone.utc)
@@ -54,7 +56,9 @@ def build_calendar_event_document(
         "source": source,
         "is_estimated": is_estimated,
         "is_ai_suggested": is_ai_suggested,
+        "farmer_confirmed_pending": farmer_confirmed_pending,
         "completed_at": completed_at,
+        "skipped_at": skipped_at,
         "farmer_notes": farmer_notes,
         "created_at": now,
         "updated_at": now,

@@ -9,6 +9,7 @@ from app.schemas.crop_calendar_schema import (
     CalendarAskResponse,
     CalendarDashboardResponse,
     CalendarEventCompleteRequest,
+    CalendarEventConfirmRequest,
     CalendarEventRescheduleRequest,
     CalendarEventResponse,
     CalendarEventUpdateRequest,
@@ -18,6 +19,7 @@ from app.schemas.crop_calendar_schema import (
 from app.services.crop_calendar_service import (
     ask_calendar_assistant,
     complete_calendar_event,
+    confirm_past_calendar_event,
     delete_calendar_event,
     generate_calendar_for_crop,
     generate_crop_calendar_pdf,
@@ -167,6 +169,23 @@ def mark_activity_completed(
         user_id=current_user_id,
         event_id=event_id,
         payload=payload,
+    )
+
+
+@router.post("/events/{event_id}/confirm", response_model=CalendarEventResponse)
+def confirm_past_activity_status(
+    event_id: str,
+    payload: CalendarEventConfirmRequest,
+    current_user_id: str = Depends(get_current_user_id),
+    db: Any = Depends(get_database),
+):
+    """Confirm a past-stage activity as completed, skipped, or still pending."""
+    return confirm_past_calendar_event(
+        db=db,
+        user_id=current_user_id,
+        event_id=event_id,
+        action=payload.action,
+        farmer_notes=payload.farmer_notes,
     )
 
 

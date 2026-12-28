@@ -198,7 +198,13 @@ export interface CompareRecordsResponse {
   explanation: string;
 }
 
-export type CalendarEventStatus = 'upcoming' | 'due_today' | 'overdue' | 'completed';
+export type CalendarEventStatus =
+  | 'upcoming'
+  | 'due_today'
+  | 'overdue'
+  | 'completed'
+  | 'skipped'
+  | 'needs_confirmation';
 
 export interface CalendarEvent {
   event_id: string;
@@ -245,6 +251,8 @@ export interface CropCalendarCard {
   due_today_count: number;
   overdue_count: number;
   upcoming_count: number;
+  skipped_count?: number;
+  needs_confirmation_count?: number;
   has_calendar: boolean;
   calendar_status: string;
   next_activity?: CalendarEvent | null;

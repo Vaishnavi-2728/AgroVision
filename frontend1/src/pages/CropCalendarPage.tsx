@@ -4,7 +4,6 @@ import {
   AlertTriangle,
   ArrowLeft,
   Bell,
-  Bot,
   Calendar as CalendarIcon,
   CheckCircle2,
   ChevronLeft,
@@ -17,14 +16,12 @@ import {
   Microscope,
   Pencil,
   RefreshCw,
-  Send,
   Sparkles,
   Sprout,
   Trash2,
   X,
 } from 'lucide-react';
 import {
-  CalendarAskResponse,
   CalendarDashboardResponse,
   CalendarEvent,
   CalendarEventStatus,
@@ -34,8 +31,8 @@ import {
 import { AnimatedNumber } from '../components/AnimatedNumber';
 import { CropImage } from '../components/CropImage';
 import {
-  askCropCalendarAssistant,
   completeCalendarEvent,
+  confirmCalendarEventStatus,
   deleteCalendarEvent,
   fetchCalendarDashboard,
   fetchCropCalendarDetail,
@@ -73,14 +70,16 @@ const STATUS_BADGE: Record<CalendarEventStatus, { label: string; cls: string; do
     cls: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-500/12 dark:text-sky-300 dark:border-sky-500/25',
     dot: 'bg-sky-500',
   },
-};
-
-const LANG_CODE_MAP: Record<string, string> = {
-  English: 'en',
-  Telugu: 'te',
-  Hindi: 'hi',
-  Tamil: 'en',
-  Kannada: 'en',
+  needs_confirmation: {
+    label: 'Confirm Past Stage',
+    cls: 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/12 dark:text-amber-300 dark:border-amber-500/25',
+    dot: 'bg-amber-400',
+  },
+  skipped: {
+    label: 'Skipped',
+    cls: 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-white/[0.08] dark:text-slate-300 dark:border-white/[0.12]',
+    dot: 'bg-slate-400',
+  },
 };
 
 function todayIsoLocal(): string {
@@ -92,7 +91,6 @@ function todayIsoLocal(): string {
 }
 
 export function CropCalendarPage({
-  settings,
   onOpenMonitoring,
   onOpenDetection,
   onNotify,
@@ -137,11 +135,6 @@ export function CropCalendarPage({
   const [genRegenerate, setGenRegenerate] = useState(false);
   const [generating, setGenerating] = useState(false);
 
-  // AI Assistant state
-  const [aiQuestion, setAiQuestion] = useState('');
-  const [aiLoading, setAiLoading] = useState(false);
-  const [aiResponse, setAiResponse] = useState<CalendarAskResponse | null>(null);
-
   const loadDashboard = async () => {
     setLoadingDash(true);
     setDashError('');
@@ -158,7 +151,6 @@ export function CropCalendarPage({
   const loadCropCalendar = async (cropId: string, openEventId?: string) => {
     setSelectedCropId(cropId);
     setLoadingDetail(true);
-    setAiResponse(null);
     try {
       const data = await fetchCropCalendarDetail(cropId);
       setDetail(data);
@@ -254,6 +246,30 @@ export function CropCalendarPage({
     }
   };
 
+  const handleConfirmPastStatus = async (
+    ev: CalendarEvent,
+    action: 'completed' | 'skipped' | 'pending',
+    notes?: string
+  ) => {
+    setBusyAction(true);
+    try {
+      const updated = await confirmCalendarEventStatus(ev.event_id, action, notes);
+      setActiveEvent((curr) => (curr?.event_id === ev.event_id ? updated : curr));
+      const label =
+        action === 'completed'
+          ? 'completed'
+          : action === 'skipped'
+            ? 'skipped'
+            : 'still pending';
+      onNotify(`Marked "${ev.activity_name}" as ${label}.`, 'success');
+      await refreshActiveViews();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Could not update activity status.', 'error');
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
   const handleReschedule = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeEvent) return;
@@ -303,24 +319,6 @@ export function CropCalendarPage({
       onNotify(err instanceof Error ? err.message : 'Could not delete activity.', 'error');
     } finally {
       setBusyAction(false);
-    }
-  };
-
-  const handleAskAssistant = async (questionText: string) => {
-    if (!selectedCropId || !questionText.trim()) return;
-    setAiLoading(true);
-    try {
-      const res = await askCropCalendarAssistant(selectedCropId, {
-        question: questionText.trim(),
-        event_id: activeEvent?.event_id,
-        language: LANG_CODE_MAP[settings.language] || 'en',
-      });
-      setAiResponse(res);
-      setAiQuestion('');
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'AI assistant unavailable.', 'error');
-    } finally {
-      setAiLoading(false);
     }
   };
 
@@ -825,7 +823,7 @@ export function CropCalendarPage({
                   <section className="surface-card rounded-2xl p-5 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        {(['all', 'due_today', 'overdue', 'upcoming', 'completed'] as const).map((f) => (
+                        {(['all', 'due_today', 'overdue', 'needs_confirmation', 'upcoming', 'completed', 'skipped'] as const).map((f) => (
                           <button
                             key={f}
                             type="button"
@@ -880,7 +878,7 @@ export function CropCalendarPage({
                                 </div>
                               </div>
 
-                              <div className="flex items-center gap-2 shrink-0">
+                              <div className="flex flex-wrap items-center gap-2 shrink-0">
                                 <button
                                   type="button"
                                   onClick={() => openEventModal(ev)}
@@ -888,7 +886,34 @@ export function CropCalendarPage({
                                 >
                                   Open
                                 </button>
-                                {ev.status !== 'completed' && (
+                                {ev.status === 'needs_confirmation' ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      disabled={busyAction}
+                                      onClick={() => void handleConfirmPastStatus(ev, 'completed')}
+                                      className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold"
+                                    >
+                                      Completed
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={busyAction}
+                                      onClick={() => void handleConfirmPastStatus(ev, 'skipped')}
+                                      className="px-2.5 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-white/[0.1] text-slate-700 dark:text-slate-200 text-xs font-semibold"
+                                    >
+                                      Skip
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={busyAction}
+                                      onClick={() => void handleConfirmPastStatus(ev, 'pending')}
+                                      className="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 text-xs font-semibold"
+                                    >
+                                      Still Pending
+                                    </button>
+                                  </>
+                                ) : ev.status !== 'completed' && ev.status !== 'skipped' ? (
                                   <button
                                     type="button"
                                     onClick={() => void handleMarkCompleted(ev)}
@@ -896,7 +921,7 @@ export function CropCalendarPage({
                                   >
                                     Mark Done
                                   </button>
-                                )}
+                                ) : null}
                               </div>
                             </div>
                           );
@@ -907,77 +932,6 @@ export function CropCalendarPage({
                 )}
               </>
             )}
-
-            {/* AI ASSISTANT & RAG SECTION */}
-            <section className="surface-card rounded-2xl p-5 space-y-4">
-              <div className="flex items-center gap-2.5">
-                <Bot className="w-5 h-5 text-emerald-600" />
-                <div>
-                  <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
-                    Ask AgroBot About {detail.crop.crop_name}
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Powered by Qwen/Qwen3.8-27B &amp; FAISS agricultural RAG using this crop&apos;s actual schedule.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                {[
-                  'What should I do at my current crop growth stage?',
-                  'What activities are coming this week?',
-                  'How does current weather affect my crop?',
-                ].map((q) => (
-                  <button
-                    key={q}
-                    type="button"
-                    disabled={aiLoading}
-                    onClick={() => void handleAskAssistant(q)}
-                    className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 text-xs font-semibold transition-colors"
-                  >
-                    {q}
-                  </button>
-                ))}
-              </div>
-
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void handleAskAssistant(aiQuestion);
-                }}
-                className="flex gap-2"
-              >
-                <input
-                  type="text"
-                  value={aiQuestion}
-                  onChange={(e) => setAiQuestion(e.target.value)}
-                  placeholder={`Ask about ${detail.crop.crop_name} (${detail.crop.current_growth_stage})...`}
-                  className={inputClass}
-                />
-                <button
-                  type="submit"
-                  disabled={aiLoading || !aiQuestion.trim()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-emerald-400 text-white text-xs font-semibold shrink-0"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  {aiLoading ? 'Thinking...' : 'Ask'}
-                </button>
-              </form>
-
-              {aiResponse && (
-                <div className="p-4 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/[0.08] space-y-2 text-sm">
-                  <div className="flex items-center justify-between text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                    <span>AI-Generated Crop Guidance ({aiResponse.current_growth_stage})</span>
-                  </div>
-                  <p className="text-slate-700 dark:text-slate-200 whitespace-pre-line leading-relaxed">
-                    {aiResponse.answer}
-                  </p>
-                  <p className="text-[11px] text-slate-500 border-t border-slate-200/70 dark:border-white/[0.06] pt-2">
-                    {aiResponse.disclaimer}
-                  </p>
-                </div>
-              )}
-            </section>
           </>
         )}
 
@@ -1116,18 +1070,6 @@ export function CropCalendarPage({
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        const q = `Why is "${activeEvent.activity_name}" important and what precautions should I take?`;
-                        setActiveEvent(null);
-                        void handleAskAssistant(q);
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.06] text-xs font-semibold"
-                    >
-                      <Bot className="w-3.5 h-3.5 text-emerald-600" />
-                      Ask AgroBot About This
-                    </button>
-                    <button
-                      type="button"
                       onClick={() => setEditingMode(true)}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.06] text-xs font-semibold"
                     >
@@ -1157,7 +1099,39 @@ export function CropCalendarPage({
                         placeholder="Add optional notes (e.g., completed morning irrigation)..."
                         className={inputClass}
                       />
-                      {activeEvent.status !== 'completed' && (
+                      {activeEvent.status === 'needs_confirmation' ? (
+                        <div className="space-y-2">
+                          <p className="text-[11px] text-amber-700 dark:text-amber-300 font-medium">
+                            This stage&apos;s scheduled window has passed. Confirm whether it was completed, skipped, or is still pending:
+                          </p>
+                          <div className="grid grid-cols-3 gap-1.5">
+                            <button
+                              type="button"
+                              disabled={busyAction}
+                              onClick={() => void handleConfirmPastStatus(activeEvent, 'completed', completeNotes)}
+                              className="py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold"
+                            >
+                              Completed
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyAction}
+                              onClick={() => void handleConfirmPastStatus(activeEvent, 'skipped', completeNotes)}
+                              className="py-2 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-white/[0.1] text-slate-800 dark:text-slate-200 text-xs font-semibold"
+                            >
+                              Skip
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyAction}
+                              onClick={() => void handleConfirmPastStatus(activeEvent, 'pending', completeNotes)}
+                              className="py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold"
+                            >
+                              Still Pending
+                            </button>
+                          </div>
+                        </div>
+                      ) : activeEvent.status !== 'completed' && activeEvent.status !== 'skipped' ? (
                         <button
                           type="button"
                           disabled={busyAction}
@@ -1166,7 +1140,7 @@ export function CropCalendarPage({
                         >
                           Mark as Completed
                         </button>
-                      )}
+                      ) : null}
                     </div>
 
                     <form onSubmit={handleReschedule} className="space-y-2">

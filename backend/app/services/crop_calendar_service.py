@@ -51,9 +51,76 @@ def _parse_iso_date(raw: Optional[str], field_name: str = "date") -> date:
         ) from exc
 
 
-def _compute_dynamic_status(doc: Dict[str, Any], today: Optional[date] = None) -> str:
+def _determine_current_growth_stage(
+    crop_doc: Dict[str, Any],
+    raw_events: List[Dict[str, Any]],
+    today: Optional[date] = None,
+) -> Tuple[str, Optional[int]]:
+    """
+    Determine the crop's actual current growth stage from its original planting_date
+    and lifecycle event windows (never restarting from the first stage on sync).
+    """
+    planting_raw = str(crop_doc.get("planting_date") or "").strip()[:10]
+    if not planting_raw:
+        return "Stage Not Confirmed", None
+    try:
+        planting_dt = date.fromisoformat(planting_raw)
+    except ValueError:
+        return "Stage Not Confirmed", None
+
+    if not raw_events:
+        return "Stage Not Confirmed", None
+
+    ref_today = today or datetime.now(timezone.utc).date()
+    parsed: List[Tuple[date, date, int, str]] = []
+    for ev in raw_events:
+        try:
+            s_dt = date.fromisoformat(str(ev.get("scheduled_start_date", ""))[:10])
+            e_dt = date.fromisoformat(str(ev.get("scheduled_end_date", ""))[:10])
+            order = int(ev.get("stage_order", 1))
+            stage = str(ev.get("growth_stage") or "Stage Not Confirmed")
+            parsed.append((s_dt, e_dt, order, stage))
+        except ValueError:
+            continue
+
+    if not parsed:
+        return "Stage Not Confirmed", None
+
+    # 1. Stages whose scheduled window currently covers ref_today
+    covering = [item for item in parsed if item[0] <= ref_today <= item[1]]
+    if covering:
+        # Prefer the most specific growth phase (narrowest date span, then stage_order)
+        covering.sort(key=lambda item: ((item[1] - item[0]).days, item[2]))
+        return covering[0][3], covering[0][2]
+
+    # 2. Before planting date
+    if ref_today < planting_dt:
+        upcoming_pre = sorted(parsed, key=lambda item: (item[0], item[2]))
+        return upcoming_pre[0][3], upcoming_pre[0][2]
+
+    # 3. Between stages (gap) or after final harvest stage
+    started = [item for item in parsed if item[0] <= ref_today]
+    if started:
+        max_end = max(item[1] for item in parsed)
+        if ref_today > max_end:
+            last = max(parsed, key=lambda item: (item[1], item[2]))
+            return last[3], last[2] + 1
+        latest_started = max(started, key=lambda item: (item[0], item[2]))
+        return latest_started[3], latest_started[2]
+
+    earliest = min(parsed, key=lambda item: (item[0], item[2]))
+    return earliest[3], earliest[2]
+
+
+def _compute_dynamic_status(
+    doc: Dict[str, Any],
+    today: Optional[date] = None,
+    current_stage_order: Optional[int] = None,
+) -> str:
     if doc.get("status") == "completed" or doc.get("completed_at") is not None:
         return "completed"
+    if doc.get("status") == "skipped" or doc.get("skipped_at") is not None:
+        return "skipped"
     ref_today = today or datetime.now(timezone.utc).date()
     try:
         start_d = date.fromisoformat(str(doc.get("scheduled_start_date", ""))[:10])
@@ -62,13 +129,24 @@ def _compute_dynamic_status(doc: Dict[str, Any], today: Optional[date] = None) -
         return "upcoming"
 
     if end_d < ref_today:
+        if doc.get("farmer_confirmed_pending"):
+            return "overdue"
+        stage_order = int(doc.get("stage_order", 1))
+        # Earlier growth stages that have already passed should ask for confirmation
+        # instead of falsely flagging the crop as overdue from Nursery/Land Prep.
+        if current_stage_order is not None and stage_order < current_stage_order:
+            return "needs_confirmation"
         return "overdue"
     if start_d <= ref_today <= end_d:
         return "due_today"
     return "upcoming"
 
 
-def _format_event(doc: Dict[str, Any], today: Optional[date] = None) -> Dict[str, Any]:
+def _format_event(
+    doc: Dict[str, Any],
+    today: Optional[date] = None,
+    current_stage_order: Optional[int] = None,
+) -> Dict[str, Any]:
     return {
         "event_id": doc["event_id"],
         "crop_id": doc["crop_id"],
@@ -85,13 +163,15 @@ def _format_event(doc: Dict[str, Any], today: Optional[date] = None) -> Dict[str
         "stage_order": int(doc.get("stage_order", 1)),
         "scheduled_start_date": str(doc.get("scheduled_start_date", "")),
         "scheduled_end_date": str(doc.get("scheduled_end_date", "")),
-        "status": _compute_dynamic_status(doc, today),
+        "status": _compute_dynamic_status(doc, today, current_stage_order),
         "instructions": doc.get("instructions", ""),
         "precautions": doc.get("precautions", ""),
         "source": doc.get("source", ""),
         "is_estimated": bool(doc.get("is_estimated", False)),
         "is_ai_suggested": bool(doc.get("is_ai_suggested", False)),
+        "farmer_confirmed_pending": bool(doc.get("farmer_confirmed_pending", False)),
         "completed_at": doc.get("completed_at"),
+        "skipped_at": doc.get("skipped_at"),
         "farmer_notes": doc.get("farmer_notes", ""),
         "created_at": doc.get("created_at") or datetime.now(timezone.utc),
         "updated_at": doc.get("updated_at") or datetime.now(timezone.utc),
@@ -134,41 +214,53 @@ def _build_crop_card(
     today: Optional[date] = None,
 ) -> Dict[str, Any]:
     ref_today = today or datetime.now(timezone.utc).date()
-    events = [_format_event(e, ref_today) for e in raw_events]
+    current_stage, current_stage_order = _determine_current_growth_stage(
+        crop_doc, raw_events, ref_today
+    )
+    events = [_format_event(e, ref_today, current_stage_order) for e in raw_events]
     events.sort(key=lambda e: (e["scheduled_start_date"], e["stage_order"]))
 
     total = len(events)
     completed = sum(1 for e in events if e["status"] == "completed")
+    skipped = sum(1 for e in events if e["status"] == "skipped")
+    needs_confirmation = sum(1 for e in events if e["status"] == "needs_confirmation")
     due_today = sum(1 for e in events if e["status"] == "due_today")
     overdue = sum(1 for e in events if e["status"] == "overdue")
     upcoming = sum(1 for e in events if e["status"] == "upcoming")
-    progress_pct = int(round((completed / total) * 100)) if total else 0
+    progress_pct = int(round(((completed + skipped) / total) * 100)) if total else 0
 
-    current_stage = "Not Generated"
     next_activity = None
-    calendar_status = "Not Generated"
+    calendar_status = "Stage Not Confirmed" if not str(crop_doc.get("planting_date") or "").strip() else "Not Generated"
     season = ""
 
     if events:
         season = events[0].get("season", "")
-        active_or_due = [e for e in events if e["status"] in ("due_today", "overdue")]
-        if active_or_due:
-            current_stage = active_or_due[0]["growth_stage"]
-            next_activity = active_or_due[0]
-        else:
-            upcoming_list = [e for e in events if e["status"] == "upcoming"]
-            if upcoming_list:
-                current_stage = upcoming_list[0]["growth_stage"]
-                next_activity = upcoming_list[0]
-            else:
-                current_stage = events[-1]["growth_stage"]
+        due_now = [e for e in events if e["status"] == "due_today"]
+        overdue_now = [e for e in events if e["status"] == "overdue"]
+        upcoming_now = [e for e in events if e["status"] == "upcoming"]
+        confirm_now = [e for e in events if e["status"] == "needs_confirmation"]
 
-        if completed == total:
+        if due_now:
+            # Prefer current growth stage's active task over broad monitoring
+            same_stage = [e for e in due_now if e["growth_stage"] == current_stage]
+            next_activity = same_stage[0] if same_stage else due_now[0]
+        elif overdue_now:
+            next_activity = overdue_now[0]
+        elif upcoming_now:
+            next_activity = upcoming_now[0]
+        elif confirm_now:
+            next_activity = confirm_now[0]
+
+        if current_stage == "Stage Not Confirmed":
+            calendar_status = "Stage Not Confirmed"
+        elif completed + skipped == total:
             calendar_status = "Completed"
         elif overdue > 0:
             calendar_status = "Overdue Activities"
         elif due_today > 0:
             calendar_status = "Due Today"
+        elif needs_confirmation > 0:
+            calendar_status = "Confirmation Needed"
         else:
             calendar_status = "On Track"
 
@@ -189,6 +281,8 @@ def _build_crop_card(
         "due_today_count": due_today,
         "overdue_count": overdue,
         "upcoming_count": upcoming,
+        "skipped_count": skipped,
+        "needs_confirmation_count": needs_confirmation,
         "has_calendar": total > 0,
         "calendar_status": calendar_status,
         "next_activity": next_activity,
@@ -204,7 +298,8 @@ def generate_calendar_for_crop(
     crop_doc = _get_crop_for_user(db, user_id, crop_id)
     req = payload or CalendarGenerateRequest()
 
-    planting_raw = req.planting_date or crop_doc.get("planting_date")
+    # Always prefer the original planting_date from Crop Monitoring
+    planting_raw = crop_doc.get("planting_date") or req.planting_date
     field_location = (req.field_location or crop_doc.get("field_location") or "").strip()
     crop_type = (crop_doc.get("crop_type") or "").strip()
     variety = (req.variety if req.variety is not None else crop_doc.get("variety")) or ""
@@ -222,7 +317,7 @@ def generate_calendar_for_crop(
             detail={
                 "error": "missing_crop_information",
                 "message": (
-                    "Cannot generate crop calendar without: "
+                    "Stage Not Confirmed — cannot generate crop calendar without: "
                     + ", ".join(missing)
                     + ". Please update your crop details first."
                 ),
@@ -237,7 +332,20 @@ def generate_calendar_for_crop(
     if existing_events and not req.regenerate:
         return get_crop_calendar(db, user_id, crop_id)
 
+    # Preserve existing farmer progress (completed, skipped, confirmed_pending, notes) on regenerate
+    preserved_by_key: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    preserved_by_order: Dict[int, Dict[str, Any]] = {}
     if existing_events and req.regenerate:
+        for old_ev in existing_events:
+            snapshot = {
+                "status": old_ev.get("status", "upcoming"),
+                "completed_at": old_ev.get("completed_at"),
+                "skipped_at": old_ev.get("skipped_at"),
+                "farmer_confirmed_pending": bool(old_ev.get("farmer_confirmed_pending", False)),
+                "farmer_notes": old_ev.get("farmer_notes", ""),
+            }
+            preserved_by_key[(str(old_ev.get("growth_stage", "")), str(old_ev.get("activity_name", "")))] = snapshot
+            preserved_by_order[int(old_ev.get("stage_order", 0))] = snapshot
         db[CROP_CALENDAR_EVENTS_COLLECTION].delete_many(
             {"crop_id": crop_id, "user_id": user_id}
         )
@@ -251,12 +359,26 @@ def generate_calendar_for_crop(
     )
 
     today = datetime.now(timezone.utc).date()
+    # Determine current stage order from the schedule itself so past-stage statuses are accurate
+    pseudo_events = [
+        {
+            "scheduled_start_date": ev["scheduled_start_date"],
+            "scheduled_end_date": ev["scheduled_end_date"],
+            "stage_order": ev["stage_order"],
+            "growth_stage": ev["growth_stage"],
+        }
+        for ev in schedule["events"]
+    ]
+    _stage_name, current_stage_order = _determine_current_growth_stage(
+        {"planting_date": planting_dt.isoformat()}, pseudo_events, today
+    )
+
     for ev in schedule["events"]:
         event_id = f"EVT-{uuid.uuid4().hex[:8].upper()}"
-        is_pre_planting = bool(ev.get("is_pre_planting", False))
-        # Pre-planting activities (land prep / seed treatment) for an already-planted crop
-        # should not generate false overdue alerts when the calendar is initialized post-sowing.
-        pre_planted_done = is_pre_planting and planting_dt <= today
+        prev_state = preserved_by_key.get(
+            (ev["growth_stage"], ev["activity_name"])
+        ) or preserved_by_order.get(int(ev["stage_order"]))
+
         doc = build_calendar_event_document(
             event_id=event_id,
             crop_id=crop_id,
@@ -278,11 +400,13 @@ def generate_calendar_for_crop(
             source=ev["source"],
             is_estimated=ev["is_estimated"],
             is_ai_suggested=False,
-            status="completed" if pre_planted_done else "upcoming",
-            completed_at=datetime.now(timezone.utc) if pre_planted_done else None,
-            farmer_notes="Pre-planting stage completed prior to planting date." if pre_planted_done else "",
+            status=prev_state["status"] if prev_state else "upcoming",
+            farmer_confirmed_pending=prev_state["farmer_confirmed_pending"] if prev_state else False,
+            completed_at=prev_state["completed_at"] if prev_state else None,
+            skipped_at=prev_state["skipped_at"] if prev_state else None,
+            farmer_notes=prev_state["farmer_notes"] if prev_state else "",
         )
-        doc["status"] = _compute_dynamic_status(doc, today)
+        doc["status"] = _compute_dynamic_status(doc, today, current_stage_order)
         db[CROP_CALENDAR_EVENTS_COLLECTION].insert_one(doc)
 
     return get_crop_calendar(db, user_id, crop_id)
@@ -418,7 +542,10 @@ def get_crop_calendar(db: Any, user_id: str, crop_id: str) -> Dict[str, Any]:
         .sort("scheduled_start_date", ASCENDING)
     )
     today = datetime.now(timezone.utc).date()
-    events = [_format_event(e, today) for e in raw_events]
+    _stage_name, current_stage_order = _determine_current_growth_stage(
+        crop_doc, raw_events, today
+    )
+    events = [_format_event(e, today, current_stage_order) for e in raw_events]
     events.sort(key=lambda e: (e["scheduled_start_date"], e["stage_order"]))
     crop_card = _build_crop_card(crop_doc, raw_events, today)
 
@@ -496,8 +623,11 @@ def get_calendar_dashboard(db: Any, user_id: str) -> Dict[str, Any]:
         overdue_total += card["overdue_count"]
         completed_total += card["completed_events"]
 
+        _stage_name, stage_order = _determine_current_growth_stage(
+            crop_doc, crop_events, today
+        )
         for raw_ev in crop_events:
-            ev = _format_event(raw_ev, today)
+            ev = _format_event(raw_ev, today, stage_order)
             dedup_key = (ev["crop_id"], ev["activity_name"], ev["scheduled_start_date"])
             if dedup_key in seen_reminder_keys:
                 continue
@@ -653,11 +783,67 @@ def complete_calendar_event(
     now = datetime.now(timezone.utc)
     updates: Dict[str, Any] = {
         "status": "completed",
+        "farmer_confirmed_pending": False,
         "completed_at": now,
+        "skipped_at": None,
         "updated_at": now,
     }
     if payload and payload.farmer_notes is not None and payload.farmer_notes.strip():
         updates["farmer_notes"] = payload.farmer_notes.strip()
+    elif existing.get("farmer_notes"):
+        updates["farmer_notes"] = existing["farmer_notes"]
+
+    db[CROP_CALENDAR_EVENTS_COLLECTION].update_one(
+        {"event_id": event_id, "user_id": user_id},
+        {"$set": updates},
+    )
+    updated = _get_event_for_user(db, user_id, event_id)
+    return _format_event(updated)
+
+
+def confirm_past_calendar_event(
+    db: Any,
+    user_id: str,
+    event_id: str,
+    action: str,
+    farmer_notes: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Allow the farmer to confirm a past-stage activity as completed, skipped, or still pending."""
+    existing = _get_event_for_user(db, user_id, event_id)
+    now = datetime.now(timezone.utc)
+    updates: Dict[str, Any] = {"updated_at": now}
+
+    if action == "completed":
+        updates.update(
+            {
+                "status": "completed",
+                "farmer_confirmed_pending": False,
+                "completed_at": now,
+                "skipped_at": None,
+            }
+        )
+    elif action == "skipped":
+        updates.update(
+            {
+                "status": "skipped",
+                "farmer_confirmed_pending": False,
+                "completed_at": None,
+                "skipped_at": now,
+            }
+        )
+    else:
+        # "pending" -> farmer confirmed this past activity is still pending -> overdue
+        updates.update(
+            {
+                "status": "overdue",
+                "farmer_confirmed_pending": True,
+                "completed_at": None,
+                "skipped_at": None,
+            }
+        )
+
+    if farmer_notes is not None and farmer_notes.strip():
+        updates["farmer_notes"] = farmer_notes.strip()
     elif existing.get("farmer_notes"):
         updates["farmer_notes"] = existing["farmer_notes"]
 

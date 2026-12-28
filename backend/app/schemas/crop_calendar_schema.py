@@ -3,7 +3,14 @@ from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field
 
-CalendarEventStatus = Literal["upcoming", "due_today", "overdue", "completed"]
+CalendarEventStatus = Literal[
+    "upcoming",
+    "due_today",
+    "overdue",
+    "completed",
+    "skipped",
+    "needs_confirmation",
+]
 
 
 class CalendarGenerateRequest(BaseModel):
@@ -37,6 +44,11 @@ class CalendarEventCompleteRequest(BaseModel):
     farmer_notes: Optional[str] = Field(default=None, max_length=2000)
 
 
+class CalendarEventConfirmRequest(BaseModel):
+    action: Literal["completed", "skipped", "pending"]
+    farmer_notes: Optional[str] = Field(default=None, max_length=2000)
+
+
 class CalendarAskRequest(BaseModel):
     question: str = Field(..., min_length=2, max_length=1500)
     event_id: Optional[str] = None
@@ -65,7 +77,9 @@ class CalendarEventResponse(BaseModel):
     source: str
     is_estimated: bool = False
     is_ai_suggested: bool = False
+    farmer_confirmed_pending: bool = False
     completed_at: Optional[datetime] = None
+    skipped_at: Optional[datetime] = None
     farmer_notes: str = ""
     created_at: datetime
     updated_at: datetime
@@ -88,6 +102,8 @@ class CropCalendarCard(BaseModel):
     due_today_count: int = 0
     overdue_count: int = 0
     upcoming_count: int = 0
+    skipped_count: int = 0
+    needs_confirmation_count: int = 0
     has_calendar: bool = False
     calendar_status: str = "Not Generated"
     next_activity: Optional[CalendarEventResponse] = None

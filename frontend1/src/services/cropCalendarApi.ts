@@ -93,6 +93,23 @@ export async function completeCalendarEvent(
   return response.json();
 }
 
+export async function confirmCalendarEventStatus(
+  eventId: string,
+  action: 'completed' | 'skipped' | 'pending',
+  farmerNotes?: string
+): Promise<CalendarEvent> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/calendar/events/${encodeURIComponent(eventId)}/confirm`,
+    {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ action, farmer_notes: farmerNotes || '' }),
+    }
+  );
+  if (!response.ok) throw new Error(await parseError(response));
+  return response.json();
+}
+
 export async function rescheduleCalendarEvent(
   eventId: string,
   payload: {

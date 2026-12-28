@@ -78,7 +78,7 @@ def test_crop_calendar_full_lifecycle_and_user_isolation(auth_client):
     cal_data = cal_a.json()
     assert len(cal_data["events"]) == 10
     assert cal_data["events"][0]["growth_stage"] == "Land Preparation"
-    assert cal_data["events"][0]["status"] == "completed"
+    assert cal_data["events"][0]["status"] == "needs_confirmation"
     assert "ANGRAU" in cal_data["events"][0]["source"]
     assert cal_data["weather_available"] is True
     assert len(cal_data["weather_advisories"]) >= 1
@@ -174,3 +174,83 @@ def test_crop_calendar_full_lifecycle_and_user_isolation(auth_client):
         == 404
     )
     assert auth_client.delete(f"/api/calendar/events/{third_event_id}", headers=headers_b).status_code == 404
+
+
+def test_tomato_calendar_does_not_restart_from_nursery_and_preserves_progress(auth_client):
+    from datetime import datetime as real_datetime, timezone as real_tz
+
+    headers = _register_user(
+        auth_client,
+        full_name="Tomato Farmer",
+        email="tomato-stage@example.com",
+        password="tomatopassword123",
+        location="Guntur, Andhra Pradesh",
+    )
+
+    class _FixedDatetime(real_datetime):
+        @classmethod
+        def now(cls, tz=None):
+            base = real_datetime(2026, 12, 28, 10, 0, 0, tzinfo=real_tz.utc)
+            return base if tz is None else base.astimezone(tz)
+
+    with patch("app.services.crop_calendar_service.datetime", _FixedDatetime), patch(
+        "app.services.crop_calendar_service.get_weather_advisory",
+        side_effect=HTTPException(status_code=503, detail="Weather skipped"),
+    ):
+        crop_resp = auth_client.post(
+            "/api/crops",
+            headers=headers,
+            json={
+                "crop_name": "Guntur Tomato Plot",
+                "crop_type": "Tomato",
+                "variety": "Arka Rakshak",
+                "planting_date": "2026-12-01",
+                "field_name": "East Plot",
+                "field_location": "Guntur, Andhra Pradesh",
+            },
+        )
+        assert crop_resp.status_code == 201, crop_resp.text
+        crop_id = crop_resp.json()["crop_id"]
+
+        cal_resp = auth_client.get(f"/api/calendar/crops/{crop_id}", headers=headers)
+        assert cal_resp.status_code == 200, cal_resp.text
+        data = cal_resp.json()
+
+        # On 2026-12-28 (Day 27 from 2026-12-01), Tomato must be in Vegetative Growth, NOT Nursery
+        assert data["crop"]["planting_date"] == "2026-12-01"
+        assert data["crop"]["current_growth_stage"] == "Vegetative Growth"
+        assert data["crop"]["overdue_count"] == 0
+
+        by_stage = {e["growth_stage"]: e for e in data["events"]}
+        assert by_stage["Land Preparation"]["status"] == "needs_confirmation"
+        assert by_stage["Nursery & Transplanting"]["status"] == "needs_confirmation"
+        assert by_stage["Vegetative Growth"]["status"] == "due_today"
+
+        # Farmer confirms Land Prep as skipped and Nursery as completed
+        skip_resp = auth_client.post(
+            f"/api/calendar/events/{by_stage['Land Preparation']['event_id']}/confirm",
+            headers=headers,
+            json={"action": "skipped", "farmer_notes": "Done before syncing"},
+        )
+        assert skip_resp.status_code == 200 and skip_resp.json()["status"] == "skipped"
+
+        comp_resp = auth_client.post(
+            f"/api/calendar/events/{by_stage['Nursery & Transplanting']['event_id']}/confirm",
+            headers=headers,
+            json={"action": "completed", "farmer_notes": "Transplanted Dec 1"},
+        )
+        assert comp_resp.status_code == 200 and comp_resp.json()["status"] == "completed"
+
+        # Updating crop details / regenerating must preserve completed & skipped progress
+        upd_resp = auth_client.put(
+            f"/api/crops/{crop_id}",
+            headers=headers,
+            json={"variety": "Arka Rakshak F1"},
+        )
+        assert upd_resp.status_code == 200
+
+        cal_after = auth_client.get(f"/api/calendar/crops/{crop_id}", headers=headers).json()
+        after_by_stage = {e["growth_stage"]: e for e in cal_after["events"]}
+        assert after_by_stage["Land Preparation"]["status"] == "skipped"
+        assert after_by_stage["Nursery & Transplanting"]["status"] == "completed"
+        assert cal_after["crop"]["current_growth_stage"] == "Vegetative Growth"

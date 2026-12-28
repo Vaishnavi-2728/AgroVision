@@ -359,6 +359,24 @@ def update_crop(
         {"$set": updates},
     )
     updated = _get_crop_doc_or_404(db, farmer_id, crop_id)
+    if any(k in updates for k in ("planting_date", "crop_type", "variety", "field_location")):
+        try:
+            from app.models.crop_calendar import CROP_CALENDAR_EVENTS_COLLECTION
+            from app.schemas.crop_calendar_schema import CalendarGenerateRequest
+            from app.services.crop_calendar_service import generate_calendar_for_crop
+
+            has_cal = db[CROP_CALENDAR_EVENTS_COLLECTION].find_one(
+                {"crop_id": crop_id, "user_id": farmer_id}, {"_id": 1}
+            )
+            if has_cal:
+                generate_calendar_for_crop(
+                    db=db,
+                    user_id=farmer_id,
+                    crop_id=crop_id,
+                    payload=CalendarGenerateRequest(regenerate=True),
+                )
+        except Exception:
+            pass
     return _format_crop(updated)
 
 
