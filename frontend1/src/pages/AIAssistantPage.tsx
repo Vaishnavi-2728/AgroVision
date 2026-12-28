@@ -373,7 +373,7 @@ export function AIAssistantPage({
           id: `m-${Date.now()}`,
           role: 'assistant',
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          content: `Namaste ${settings.fullName}! I'm **AgroBot**, your smart field companion for **${settings.location}**.`,
+          content: `Namaste ${settings.fullName || 'Farmer'}! I'm **AgroBot**, your smart field companion${settings.location ? ` for **${settings.location}**` : ''}.`,
         },
       ],
     };
@@ -398,7 +398,17 @@ export function AIAssistantPage({
 
   const sendMessage = async (rawText: string) => {
     const text = rawText.trim();
-    if (!text || isStreaming || !activeSession) return;
+    if (!text || isStreaming) return;
+
+    const targetSession: ChatSession = activeSession ?? {
+      id: `chat-${Date.now()}`,
+      title: text.slice(0, 38) + (text.length > 38 ? '…' : ''),
+      createdAt: new Date().toISOString().slice(0, 10),
+      messages: [],
+    };
+    if (!activeSession) {
+      onSelectSession(targetSession.id);
+    }
 
     const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const userMsg: ChatMessage = {
@@ -416,15 +426,19 @@ export function AIAssistantPage({
     };
 
     const updatedTitle =
-      activeSession.messages.length <= 1 ? text.slice(0, 38) + (text.length > 38 ? '…' : '') : activeSession.title;
+      targetSession.messages.length <= 1 ? text.slice(0, 38) + (text.length > 38 ? '…' : '') : targetSession.title;
 
-    const nextMessages = [...activeSession.messages, userMsg];
+    const nextMessages = [...targetSession.messages, userMsg];
     const applyUpdate = (msgs: ChatMessage[]) => {
-      onUpdateSessions((prev) =>
-        prev.map((s) =>
-          s.id === activeSession.id ? { ...s, title: updatedTitle, messages: msgs } : s
-        )
-      );
+      onUpdateSessions((prev) => {
+        const exists = prev.some((s) => s.id === targetSession.id);
+        if (!exists) {
+          return [{ ...targetSession, title: updatedTitle, messages: msgs }, ...prev];
+        }
+        return prev.map((s) =>
+          s.id === targetSession.id ? { ...s, title: updatedTitle, messages: msgs } : s
+        );
+      });
     };
 
     applyUpdate([...nextMessages, assistantPlaceholder]);
@@ -441,7 +455,7 @@ export function AIAssistantPage({
       const data = await sendAssistantMessageToBackend({
         message: `${text}\n\n[Style preference: ${currentModeObj.instruction}]`,
         language: settings.language,
-        sessionId: activeSession.id,
+        sessionId: targetSession.id,
         location: settings.location,
         history: apiMessages.slice(0, -1),
       });
