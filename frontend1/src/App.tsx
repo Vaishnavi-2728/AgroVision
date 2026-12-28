@@ -30,14 +30,17 @@ import { SettingsPage } from './pages/SettingsPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import {
+  ApiError,
   BackendWeatherPayload,
   clearAccessToken,
   deleteAnalysisFromBackend,
   fetchAnalysisHistoryFromBackend,
   fetchChatSessionsFromBackend,
+  fetchMeFromBackend,
   fetchUserPreferencesFromBackend,
   fetchWeatherAdvisoryFromBackend,
   getAccessToken,
+  isTokenExpired,
   logoutInBackend,
   saveUserPreferencesToBackend,
 } from './services/api';
@@ -48,7 +51,68 @@ const STORAGE_KEYS = {
   sessions: 'agrovision_sessions_v1',
   theme: 'agrovision_theme_v1',
   language: 'agrovision_language_v1',
+  activePage: 'agrovision_active_page_v1',
+  viewMode: 'agrovision_view_mode_v1',
 };
+
+const VALID_PAGES: PageId[] = [
+  'dashboard',
+  'detection',
+  'monitoring',
+  'calendar',
+  'assistant',
+  'weather',
+  'reports',
+  'history',
+  'settings',
+];
+
+function getPageFromHash(): PageId | null {
+  try {
+    const raw = window.location.hash.replace(/^#\/?/, '').trim().toLowerCase() as PageId;
+    return VALID_PAGES.includes(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function loadInitialActivePage(): PageId {
+  const fromHash = getPageFromHash();
+  if (fromHash) return fromHash;
+  try {
+    const saved = localStorage.getItem(STORAGE_KEYS.activePage) as PageId | null;
+    if (saved && VALID_PAGES.includes(saved)) return saved;
+  } catch {
+    // Ignore
+  }
+  return 'dashboard';
+}
+
+function hasValidStoredToken(): boolean {
+  const token = getAccessToken();
+  return Boolean(token && !isTokenExpired(token));
+}
+
+function loadInitialViewMode(): 'home' | 'login' | 'app' {
+  const hashPage = getPageFromHash();
+  if (hasValidStoredToken()) {
+    try {
+      const savedView = localStorage.getItem(STORAGE_KEYS.viewMode);
+      if (savedView === 'home' && !hashPage) return 'home';
+    } catch {
+      // Ignore
+    }
+    return 'app';
+  }
+  // Unauthenticated user trying to open a protected page directly -> redirect to Sign In
+  if (hashPage) return 'login';
+  try {
+    if (window.location.hash === '#/login') return 'login';
+  } catch {
+    // Ignore
+  }
+  return 'home';
+}
 
 function loadStoredLanguage(): SupportedLanguage {
   try {
@@ -81,9 +145,10 @@ function clearLegacySharedStorage() {
 }
 
 export default function App() {
-  const [viewMode, setViewMode] = useState<'home' | 'login' | 'app'>('home');
+  const [viewMode, setViewMode] = useState<'home' | 'login' | 'app'>(loadInitialViewMode);
   const [loginMode, setLoginMode] = useState<'signin' | 'signup'>('signin');
-  const [activePage, setActivePage] = useState<PageId>('dashboard');
+  const [activePage, setActivePage] = useState<PageId>(loadInitialActivePage);
+  const [authChecking, setAuthChecking] = useState<boolean>(() => hasValidStoredToken());
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [isDark, setIsDark] = useState<boolean>(() => {
@@ -117,8 +182,31 @@ export default function App() {
     setSettings({ ...EMPTY_SETTINGS, language: loadStoredLanguage() });
   };
 
-  const hydrateAuthenticatedUser = async (fallbackLocation = '') => {
-    if (!getAccessToken()) return;
+  const hydrateAuthenticatedUser = async (fallbackLocation = ''): Promise<boolean> => {
+    const token = getAccessToken();
+    if (!token || isTokenExpired(token)) {
+      return false;
+    }
+
+    try {
+      await fetchMeFromBackend();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        clearAccessToken();
+        resetUserWorkspaceState();
+        setLoginMode('signin');
+        setViewMode('login');
+        try {
+          window.location.hash = '#/login';
+        } catch {
+          // Ignore
+        }
+        notify('Your session has expired. Please sign in again.', 'error');
+        return false;
+      }
+      // Transient network / server-waking error: keep token & continue loading what is available
+    }
+
     const [historyRes, prefsRes, sessionsRes] = await Promise.allSettled([
       fetchAnalysisHistoryFromBackend(),
       fetchUserPreferencesFromBackend(),
@@ -135,7 +223,9 @@ export default function App() {
     }
     if (sessionsRes.status === 'fulfilled') {
       setSessions(sessionsRes.value);
-      setActiveSessionId(sessionsRes.value[0]?.id ?? 'chat-new');
+      setActiveSessionId((curr) =>
+        sessionsRes.value.some((s) => s.id === curr) ? curr : (sessionsRes.value[0]?.id ?? 'chat-new')
+      );
     }
     if (resolvedLocation.trim()) {
       const weatherRes = await fetchWeatherAdvisoryFromBackend(resolvedLocation).catch(() => null);
@@ -143,7 +233,48 @@ export default function App() {
         setLiveWeather(weatherRes);
       }
     }
+    return true;
   };
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.viewMode, viewMode);
+      localStorage.setItem(STORAGE_KEYS.activePage, activePage);
+      if (viewMode === 'app') {
+        const targetHash = `#/${activePage}`;
+        if (window.location.hash !== targetHash) {
+          window.history.replaceState(null, '', targetHash);
+        }
+      } else if (viewMode === 'login') {
+        if (window.location.hash !== '#/login') {
+          window.history.replaceState(null, '', '#/login');
+        }
+      } else if (window.location.hash && window.location.hash !== '#/') {
+        window.history.replaceState(null, '', '#/');
+      }
+    } catch {
+      // Ignore
+    }
+  }, [viewMode, activePage]);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const hashPage = getPageFromHash();
+      if (hashPage) {
+        if (hasValidStoredToken()) {
+          setActivePage(hashPage);
+          setViewMode('app');
+        } else {
+          setLoginMode('signin');
+          setViewMode('login');
+          notify('Please sign in to access that page.', 'error');
+        }
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -167,11 +298,19 @@ export default function App() {
     }
   }, [settings.language]);
 
-  // Hydrate records, preferences, chat sessions & live weather only when authenticated
+  // Hydrate records, preferences, chat sessions & live weather on mount when a valid token exists
   useEffect(() => {
     clearLegacySharedStorage();
-    if (!getAccessToken()) return;
-    void hydrateAuthenticatedUser();
+    if (!hasValidStoredToken()) {
+      if (getAccessToken()) {
+        clearAccessToken();
+      }
+      setAuthChecking(false);
+      return;
+    }
+    void hydrateAuthenticatedUser().finally(() => {
+      setAuthChecking(false);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -199,25 +338,65 @@ export default function App() {
     notify(translate(language, 'settings.languageUpdated', { language: LANGUAGE_LABELS[language] }), 'success');
   };
 
+  const refreshHistoryAndWeather = async (locationOverride?: string) => {
+    if (!hasValidStoredToken()) return;
+    const hist = await fetchAnalysisHistoryFromBackend().catch(() => null);
+    if (hist) {
+      setRecords(hist);
+    }
+    const loc = (locationOverride ?? settings.location).trim();
+    if (loc) {
+      const weatherRes = await fetchWeatherAdvisoryFromBackend(loc).catch(() => null);
+      if (weatherRes) {
+        setLiveWeather(weatherRes);
+      }
+    }
+  };
+
+  const navigateToPage = (page: PageId) => {
+    setActivePage(page);
+    if (page === 'dashboard' || page === 'history' || page === 'reports' || page === 'weather') {
+      void refreshHistoryAndWeather();
+    }
+  };
+
   const handleSaveRecord = (record: AnalysisRecord) => {
-    setRecords((prev) => [record, ...prev]);
+    setRecords((prev) => [record, ...prev.filter((r) => r.id !== record.id)]);
     setSelectedReportId(record.id);
+    void refreshHistoryAndWeather();
   };
 
   const handleDeleteRecord = (id: string) => {
-    void deleteAnalysisFromBackend(id).catch(() => {});
     setRecords((prev) => prev.filter((r) => r.id !== id));
-    notify(`Removed analysis record ${id}`, 'success');
+    setSelectedReportId((curr) => (curr === id ? null : curr));
+    void deleteAnalysisFromBackend(id)
+      .then(() => {
+        notify(`Removed analysis record ${id}`, 'success');
+        void refreshHistoryAndWeather();
+      })
+      .catch((err) => {
+        notify(err instanceof Error ? err.message : 'Could not delete record.', 'error');
+        void refreshHistoryAndWeather();
+      });
+  };
+
+  const handleSaveSettings = (next: FarmerSettings) => {
+    setSettings(next);
+    if (next.location.trim()) {
+      void fetchWeatherAdvisoryFromBackend(next.location.trim())
+        .then((w) => setLiveWeather(w))
+        .catch(() => {});
+    }
   };
 
   const handleOpenReport = (record: AnalysisRecord) => {
     setSelectedReportId(record.id);
-    setActivePage('reports');
+    navigateToPage('reports');
   };
 
   const handleAskAssistant = (prompt: string) => {
     setQueuedPrompt(prompt);
-    setActivePage('assistant');
+    navigateToPage('assistant');
   };
 
   const renderPage = () => {
@@ -227,7 +406,7 @@ export default function App() {
           <DashboardPage
             records={records}
             settings={settings}
-            onNavigate={setActivePage}
+            onNavigate={navigateToPage}
             onInspectRecord={setInspectedRecord}
           />
         );
@@ -247,8 +426,8 @@ export default function App() {
         return (
           <CropCalendarPage
             settings={settings}
-            onOpenMonitoring={() => setActivePage('monitoring')}
-            onOpenDetection={() => setActivePage('detection')}
+            onOpenMonitoring={() => navigateToPage('monitoring')}
+            onOpenDetection={() => navigateToPage('detection')}
             onNotify={notify}
           />
         );
@@ -290,10 +469,17 @@ export default function App() {
         return (
           <SettingsPage
             settings={settings}
-            onSaveSettings={setSettings}
+            onSaveSettings={handleSaveSettings}
             onLogout={() => {
               void logoutInBackend();
+              clearAccessToken();
               resetUserWorkspaceState();
+              try {
+                localStorage.removeItem(STORAGE_KEYS.activePage);
+                localStorage.removeItem(STORAGE_KEYS.viewMode);
+              } catch {
+                // Ignore
+              }
               setLoginMode('signin');
               setViewMode('login');
               window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -307,6 +493,17 @@ export default function App() {
     }
   };
 
+  if (authChecking) {
+    return (
+      <div className="min-h-screen bg-[#F4F7F5] dark:bg-[#070B0E] flex items-center justify-center">
+        <div className="flex flex-col items-center gap-3 text-slate-600 dark:text-slate-300">
+          <div className="w-9 h-9 rounded-full border-3 border-emerald-500 border-t-transparent animate-spin" />
+          <p className="text-sm font-medium">Restoring your AgroVision session…</p>
+        </div>
+      </div>
+    );
+  }
+
   if (viewMode === 'home') {
     return (
       <>
@@ -317,14 +514,15 @@ export default function App() {
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           onEnterApp={(page = 'dashboard') => {
-            if (!getAccessToken()) {
+            if (!hasValidStoredToken()) {
+              clearAccessToken();
               setLoginMode('signin');
               setViewMode('login');
               window.scrollTo({ top: 0, behavior: 'smooth' });
               notify('Please sign in or create an account to open your workspace.', 'error');
               return;
             }
-            setActivePage(page);
+            navigateToPage(page);
             setViewMode('app');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
@@ -376,7 +574,7 @@ export default function App() {
       <Sidebar
         activePage={activePage}
         onNavigate={(page) => {
-          setActivePage(page);
+          navigateToPage(page);
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         onGoHome={() => {
