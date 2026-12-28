@@ -14,6 +14,7 @@ from app.schemas.user_schema import (
 )
 from app.utils.auth import create_access_token, get_current_user
 from app.utils.file_handler import hash_password, verify_password
+from app.utils.metrics import refresh_registered_users_metric
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 
@@ -61,6 +62,7 @@ def register_user(
 
     db[USERS_COLLECTION].insert_one(user_doc)
     db[PREFERENCES_COLLECTION].insert_one(prefs_doc)
+    refresh_registered_users_metric(db)
 
     token = create_access_token(user_id=user_id, email=normalized_email)
     return AuthResponse(

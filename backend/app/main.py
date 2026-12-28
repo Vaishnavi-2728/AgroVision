@@ -1,5 +1,6 @@
+import asyncio
 import logging
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
@@ -30,6 +31,13 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
+async def _periodic_user_metrics_refresh(interval_seconds: int = 60) -> None:
+    while True:
+        await asyncio.sleep(interval_seconds)
+        if db_manager.db is not None:
+            await asyncio.to_thread(refresh_registered_users_metric, db_manager.db)
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     settings = get_settings()
@@ -47,6 +55,8 @@ async def lifespan(_app: FastAPI):
 
     # Connect to MongoDB (gracefully logs warning if MongoDB is offline)
     db_manager.connect()
+    if db_manager.db is not None:
+        refresh_registered_users_metric(db_manager.db)
 
     # Load persisted BGE-M3 FAISS index (or build from knowledge base if missing)
     try:
@@ -54,11 +64,16 @@ async def lifespan(_app: FastAPI):
     except Exception as exc:
         logger.warning("FAISS vector store initialization skipped: %s", exc)
 
+    metrics_task = asyncio.create_task(_periodic_user_metrics_refresh(60))
     logger.info("AgroVision AI backend started.")
-    yield
-
-    db_manager.close()
-    logger.info("AgroVision AI backend stopped.")
+    try:
+        yield
+    finally:
+        metrics_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await metrics_task
+        db_manager.close()
+        logger.info("AgroVision AI backend stopped.")
 
 
 settings = get_settings()
@@ -96,6 +111,7 @@ from app.models.chat import CHAT_HISTORY_COLLECTION
 from app.models.crop_monitoring import MONITORING_RECORDS_COLLECTION
 from app.utils.auth import get_current_user_id
 from app.utils.file_handler import decode_image_from_db
+from app.utils.metrics import refresh_registered_users_metric
 
 @app.get("/uploads/{filename}", tags=["Uploads"])
 def get_uploaded_file(

@@ -23,3 +23,47 @@ def test_prometheus_metrics_endpoint_exposes_http_metrics_without_pii(auth_clien
     assert "GROQ_API_KEY" not in body
     assert "WEATHER_API_KEY" not in body
     assert 'handler="/metrics"' not in body
+
+
+def test_registered_users_gauge_updates_on_registration_without_pii(auth_client):
+    import importlib
+    from app.utils import metrics as metrics_module
+
+    # Reloading module must not raise duplicate collector registration errors
+    importlib.reload(metrics_module)
+
+    reg_resp_1 = auth_client.post(
+        "/api/auth/register",
+        json={
+            "full_name": "Test Farmer One",
+            "email": "metrics_user1@example.com",
+            "password": "Password123!",
+            "phone_number": "9999900001",
+            "farm_location": "Guntur",
+            "farm_size": "2 acres",
+        },
+    )
+    assert reg_resp_1.status_code == 201
+
+    metrics_resp_1 = auth_client.get("/metrics")
+    assert metrics_resp_1.status_code == 200
+    body_1 = metrics_resp_1.text
+    assert "agrovision_registered_users_total 1.0" in body_1
+    assert "metrics_user1@example.com" not in body_1
+    assert "Test Farmer One" not in body_1
+    assert "Password123!" not in body_1
+
+    reg_resp_2 = auth_client.post(
+        "/api/auth/register",
+        json={
+            "full_name": "Test Farmer Two",
+            "email": "metrics_user2@example.com",
+            "password": "Password456!",
+        },
+    )
+    assert reg_resp_2.status_code == 201
+
+    metrics_resp_2 = auth_client.get("/metrics")
+    assert metrics_resp_2.status_code == 200
+    assert "agrovision_registered_users_total 2.0" in metrics_resp_2.text
+    assert "metrics_user2@example.com" not in metrics_resp_2.text
