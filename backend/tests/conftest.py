@@ -42,6 +42,9 @@ def _matches_query(doc: Dict[str, Any], query: Dict[str, Any]) -> bool:
         if key == "$or":
             if not any(_matches_query(doc, clause) for clause in val):
                 return False
+        elif key == "$and":
+            if not all(_matches_query(doc, clause) for clause in val):
+                return False
         else:
             if not _match_condition(doc.get(key), val):
                 return False

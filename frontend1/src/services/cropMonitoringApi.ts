@@ -60,9 +60,10 @@ function mapCropMedia(crop: MonitoredCrop): MonitoredCrop {
 }
 
 function mapRecordMedia(rec: MonitoringRecord): MonitoringRecord {
+  const source = rec.uploaded_image_path || rec.image_url;
   return {
     ...rec,
-    image_url: rec.image_url ? withAuthUrl(rec.image_url) : rec.image_url,
+    image_url: source ? withAuthUrl(source) : rec.image_url,
   };
 }
 

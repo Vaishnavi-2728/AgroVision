@@ -658,11 +658,13 @@ export function CropMonitoringPage({ settings, onNotify }: CropMonitoringPagePro
                         {history.map((rec) => (
                           <tr key={rec.record_id} className="hover:bg-slate-50/70 dark:hover:bg-white/[0.02]">
                             <td className="px-5 py-3">
-                              <CropImage
-                                src={rec.image_url}
-                                alt={rec.detected_disease}
-                                className="w-12 h-10 rounded-lg object-cover border border-slate-200 dark:border-white/[0.08]"
-                              />
+                              <div className="w-12 h-10 rounded-lg overflow-hidden border border-slate-200 dark:border-white/[0.08] shrink-0">
+                                <CropImage
+                                  src={rec.image_url}
+                                  alt={rec.detected_disease}
+                                  className="w-full h-full object-cover"
+                                />
+                              </div>
                             </td>
                             <td className="px-5 py-3 text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">
                               {formatDate(rec.analyzed_at)}

@@ -66,6 +66,7 @@ def build_monitoring_record_document(
     recommendations: str,
     analysis_result: Dict[str, Any],
     change_from_previous: str = "",
+    image_base64: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Construct a MongoDB document for the `monitoring_records` collection."""
     conf_pct = int(round(max(0.0, min(1.0, float(confidence_score))) * 100))
@@ -95,4 +96,5 @@ def build_monitoring_record_document(
         "uncertain": bool(analysis_result.get("uncertain", False)),
         "prediction_note": analysis_result.get("prediction_note", ""),
         "change_from_previous": change_from_previous,
+        "image_base64": image_base64,
     }

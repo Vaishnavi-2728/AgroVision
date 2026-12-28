@@ -22,7 +22,7 @@ from app.models.user import USERS_COLLECTION
 from app.schemas.analysis_schema import SUPPORTED_CROPS
 from app.schemas.crop_monitoring_schema import CropCreateRequest, CropUpdateRequest
 from app.services.disease_service import _normalize_crop, _normalize_part
-from app.utils.file_handler import validate_and_save_image
+from app.utils.file_handler import encode_image_for_db, validate_and_save_image
 from app.utils.pdf_generator import generate_crop_monitoring_pdf
 
 
@@ -483,6 +483,7 @@ def add_monitoring_record(
         preventive_measures=prediction["preventive_measures"],
         recommendations=prediction["recommended_actions"],
         analysis_result=prediction,
+        image_base64=encode_image_for_db(rgb_image),
     )
 
     if existing_records:

@@ -146,11 +146,20 @@ def get_uploaded_file(
         if owns_analysis
         else db[MONITORING_RECORDS_COLLECTION].find_one(
             {
-                "$or": [
-                    {"image_url": image_ref},
-                    {"uploaded_image_path": image_ref},
-                ],
-                "user_id": current_user_id,
+                "$and": [
+                    {
+                        "$or": [
+                            {"image_url": image_ref},
+                            {"uploaded_image_path": image_ref},
+                        ]
+                    },
+                    {
+                        "$or": [
+                            {"user_id": current_user_id},
+                            {"farmer_id": current_user_id},
+                        ]
+                    },
+                ]
             },
             {"_id": 1, "image_base64": 1},
         )

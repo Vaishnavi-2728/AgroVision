@@ -73,11 +73,20 @@ export function authHeaders(extra?: Record<string, string>): Record<string, stri
 
 export function withAuthUrl(rawUrl?: string | null): string {
   if (!rawUrl) return '';
-  const abs = rawUrl.startsWith('http://') || rawUrl.startsWith('https://') || rawUrl.startsWith('data:')
-    ? rawUrl
-    : `${API_BASE_URL}${rawUrl.startsWith('/') ? '' : '/'}${rawUrl}`;
+  if (rawUrl.startsWith('data:')) return rawUrl;
+
+  let normalized = rawUrl;
+  const uploadsIdx = rawUrl.indexOf('/uploads/');
+  if (uploadsIdx !== -1) {
+    normalized = `${API_BASE_URL}${rawUrl.slice(uploadsIdx)}`;
+  }
+
+  const abs =
+    normalized.startsWith('http://') || normalized.startsWith('https://')
+      ? normalized
+      : `${API_BASE_URL}${normalized.startsWith('/') ? '' : '/'}${normalized}`;
   const token = getAccessToken();
-  if (!token || abs.startsWith('data:') || abs.includes('token=')) {
+  if (!token || abs.includes('token=')) {
     return abs;
   }
   const sep = abs.includes('?') ? '&' : '?';
