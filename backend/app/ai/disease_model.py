@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional, Sequence
 from PIL import Image
 
 from app.config.settings import BACKEND_ROOT, get_settings
+from app.utils.metrics import set_disease_model_loaded_metric
 
 logger = logging.getLogger(__name__)
 
@@ -208,6 +209,7 @@ class SaroxDiseaseDetector:
             spec.loader.exec_module(module)
             loaded_model = module.load_model(str(local_dir))
         except Exception as exc:
+            set_disease_model_loaded_metric(False)
             raise ModelUnavailableError(
                 f"Failed to load Sarox AgriDetector ONNX model from {local_dir}: {exc}",
                 model_id=model_id,
@@ -216,6 +218,7 @@ class SaroxDiseaseDetector:
         self._inference_mod = module
         self._model = loaded_model
         self._model_dir = local_dir
+        set_disease_model_loaded_metric(True)
         logger.info(
             "Loaded Sarox AgriDetector (%s, version=%s, %d classes).",
             model_id,

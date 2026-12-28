@@ -67,3 +67,47 @@ def test_registered_users_gauge_updates_on_registration_without_pii(auth_client)
     assert metrics_resp_2.status_code == 200
     assert "agrovision_registered_users_total 2.0" in metrics_resp_2.text
     assert "metrics_user2@example.com" not in metrics_resp_2.text
+
+
+def test_disease_model_and_llm_metrics_reflect_runtime_state(auth_client):
+    from types import SimpleNamespace
+    from app.utils.metrics import (
+        refresh_llm_configured_metric,
+        set_disease_model_loaded_metric,
+    )
+
+    # Disease model gauge tracks loaded vs unloaded
+    set_disease_model_loaded_metric(False)
+    resp_unloaded = auth_client.get("/metrics")
+    assert resp_unloaded.status_code == 200
+    assert "agrovision_disease_model_loaded 0.0" in resp_unloaded.text
+
+    set_disease_model_loaded_metric(True)
+    resp_loaded = auth_client.get("/metrics")
+    assert resp_loaded.status_code == 200
+    assert "agrovision_disease_model_loaded 1.0" in resp_loaded.text
+
+    # LLM configured gauge tracks Groq configuration without exposing secrets
+    refresh_llm_configured_metric(
+        SimpleNamespace(
+            llm_provider="groq",
+            llm_api_key="",
+            llm_api_base="https://api.groq.com/openai/v1",
+            llm_model_id="qwen/qwen3.8-27b",
+        )
+    )
+    resp_llm_missing = auth_client.get("/metrics")
+    assert "agrovision_llm_configured 0.0" in resp_llm_missing.text
+
+    fake_secret = "gsk_super_secret_test_value"
+    refresh_llm_configured_metric(
+        SimpleNamespace(
+            llm_provider="groq",
+            llm_api_key=fake_secret,
+            llm_api_base="https://api.groq.com/openai/v1",
+            llm_model_id="qwen/qwen3.8-27b",
+        )
+    )
+    resp_llm_ok = auth_client.get("/metrics")
+    assert "agrovision_llm_configured 1.0" in resp_llm_ok.text
+    assert fake_secret not in resp_llm_ok.text

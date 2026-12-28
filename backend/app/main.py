@@ -52,6 +52,10 @@ async def lifespan(_app: FastAPI):
             disease_classifier._ensure_loaded()
         except Exception as exc:
             logger.warning("Sarox AgriDetector preload skipped: %s", exc)
+    set_disease_model_loaded_metric(
+        bool(disease_classifier.get_model_status().get("loaded_in_memory"))
+    )
+    refresh_llm_configured_metric(settings)
 
     # Connect to MongoDB (gracefully logs warning if MongoDB is offline)
     db_manager.connect()
@@ -111,7 +115,11 @@ from app.models.chat import CHAT_HISTORY_COLLECTION
 from app.models.crop_monitoring import MONITORING_RECORDS_COLLECTION
 from app.utils.auth import get_current_user_id
 from app.utils.file_handler import decode_image_from_db
-from app.utils.metrics import refresh_registered_users_metric
+from app.utils.metrics import (
+    refresh_llm_configured_metric,
+    refresh_registered_users_metric,
+    set_disease_model_loaded_metric,
+)
 
 @app.get("/uploads/{filename}", tags=["Uploads"])
 def get_uploaded_file(
